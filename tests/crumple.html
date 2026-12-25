@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crumple sprite test</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; padding: 24px; background: #2B1C24; color: #f3e9ee; font: 14px/1.4 system-ui, sans-serif; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  p.note { margin: 0 0 20px; opacity: .7; }
+  section { margin: 0 0 32px; }
+  h2 { font-size: 15px; margin: 0 0 8px; font-weight: 600; }
+  h2 small { font-weight: 400; opacity: .7; margin-left: 8px; }
+  .strip { display: block; width: 100%; height: auto; outline: 1px dashed rgba(255,255,255,.12); }
+  .row { display: flex; gap: 24px; align-items: flex-start; margin-top: 12px; }
+  .player { background-repeat: no-repeat; outline: 1px dashed rgba(255,255,255,.12); }
+  .err { color: #ff8a8a; }
+  #checks { white-space: pre; font: 12px/1.5 ui-monospace, monospace; opacity: .85; }
+</style>
+</head>
+<body>
+<h1>crumpleSprite() visual test</h1>
+<p class="note">Each strip is the raw sprite (frame 0 → last). The boxes beside it play the sprite as an animation. Add <code>?nogl=1</code> to test the 2D-canvas fallback, <code>?frame=N</code> to freeze the players on one frame.</p>
+<div id="out"></div>
+<div id="checks"></div>
+<script type="module">
+  const q = new URLSearchParams(location.search);
+  if (q.has('nogl')) {
+    const orig = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, ...rest) {
+      return /webgl/.test(type) ? null : orig.call(this, type, ...rest);
+    };
+  }
+  const { crumpleSprite } = await import('../assets/js/crumple.js');
+
+  const FRAMES = 12;
+  const samples = [
+    { name: 'v1.jpg (9:16)', src: '../assets/sample/v1.jpg', width: 270, height: 480, pad: 28 },
+    { name: 'v3.jpg (16:9)', src: '../assets/sample/v3.jpg', width: 480, height: 270, pad: 28 },
+    { name: 'p1-1.svg (4:5)', src: '../assets/sample/p1-1.svg', width: 320, height: 400, pad: 28 },
+  ];
+  const out = document.getElementById('out');
+  const checks = document.getElementById('checks');
+  const results = [];
+  const log = (s) => { checks.textContent += s + '\n'; };
+
+  const load = (src) => new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = () => res(img);
+    img.onerror = () => rej(new Error('load ' + src));
+    img.src = src;
+  });
+
+  const players = [];
+  for (const s of samples) {
+    const sec = document.createElement('section');
+    sec.innerHTML = `<h2>${s.name}<small></small></h2>`;
+    out.append(sec);
+    try {
+      const img = await load(s.src);
+      const t0 = performance.now();
+      const url = await crumpleSprite(img, { width: s.width, height: s.height, frames: FRAMES, pad: s.pad, seed: 1 });
+      const ms = performance.now() - t0;
+      const blob = await (await fetch(url)).blob();
+      const strip = await load(url);
+      strip.className = 'strip';
+      sec.append(strip);
+      const cellW = strip.naturalWidth / FRAMES, cellH = strip.naturalHeight;
+      sec.querySelector('small').textContent =
+        `${ms.toFixed(0)} ms · ${strip.naturalWidth}×${cellH}px · ${blob.type} · ${(blob.size / 1024).toFixed(0)} KB`;
+      const row = document.createElement('div');
+      row.className = 'row';
+      for (const k of [1, 0.6]) {
+        const p = document.createElement('div');
+        p.className = 'player';
+        const w = (s.width + 2 * s.pad) * k, h = (s.height + 2 * s.pad) * k;
+        Object.assign(p.style, { width: w + 'px', height: h + 'px', backgroundImage: `url(${url})`, backgroundSize: `${w * FRAMES}px ${h}px` });
+        row.append(p);
+        players.push({ el: p, w });
+      }
+      sec.append(row);
+      results.push({ name: s.name, ms, w: strip.naturalWidth, h: cellH, cellW, type: blob.type, kb: blob.size / 1024 });
+    } catch (e) {
+      sec.insertAdjacentHTML('beforeend', `<p class="err">${e.message}</p>`);
+      results.push({ name: s.name, error: e.message });
+    }
+  }
+
+  // Ping-pong animation with pauses at both ends.
+  const fixed = q.has('frame') ? +q.get('frame') : null;
+  let f = 0, dir = 1, hold = 0;
+  const show = (n) => { for (const p of players) p.el.style.backgroundPosition = `${-n * p.w}px 0`; };
+  if (fixed != null) show(fixed);
+  else setInterval(() => {
+    if (hold > 0) { hold--; return; }
+    f += dir;
+    if (f >= FRAMES - 1 || f <= 0) { dir = -dir; hold = 12; }
+    show(f);
+  }, 70);
+
+  // Extra checks: determinism, frame-0 fidelity, error handling, serialisation, width cap.
+  try {
+    const img = await load(samples[0].src);
+    const opts = { width: 90, height: 160, pad: 10, scale: 1 };
+    const pix = async (url) => {
+      const im = await load(url);
+      const c = document.createElement('canvas');
+      c.width = im.naturalWidth; c.height = im.naturalHeight;
+      const x = c.getContext('2d');
+      x.drawImage(im, 0, 0);
+      URL.revokeObjectURL(url);
+      return x.getImageData(0, 0, c.width, c.height).data;
+    };
+    const [a, b] = await Promise.all([crumpleSprite(img, opts), crumpleSprite(img, opts)]).then((u) => Promise.all(u.map(pix)));
+    let diff = 0;
+    for (let i = 0; i < a.length; i++) diff = Math.max(diff, Math.abs(a[i] - b[i]));
+    log(`determinism (two concurrent calls): max channel diff ${diff}`);
+
+    const big = await load(await crumpleSprite(img, { width: 1000, height: 1000, pad: 40 }));
+    log(`width cap: 1000px cells x12 at scale 1.5 -> sprite ${big.naturalWidth}x${big.naturalHeight}`);
+
+    for (const [label, bad] of [['broken image', Object.assign(new Image(), { src: 'data:image/png;base64,AAAA' })], ['zero canvas', Object.assign(document.createElement('canvas'), { width: 0, height: 0 })]]) {
+      try { await crumpleSprite(bad, { width: 100, height: 100 }); log(`${label}: did NOT throw`); }
+      catch (e) { log(`${label}: threw "${e.message}"`); }
+    }
+  } catch (e) { log('checks failed: ' + e.message); }
+
+  window.crumpleResults = results;
+  document.body.dataset.done = '1';
+</script>
+</body>
+</html>

@@ -1,0 +1,145 @@
+import { h, icon, asset, safeUrl, two } from './dom.js';
+
+const THEME_VARS = { primary: '--primary', secondary: '--secondary', glow: '--glow', text: '--text', bg: '--bg', bgDeep: '--bg-deep', bgSoft: '--bg-soft', metal1: '--metal1', metal2: '--metal2', metal3: '--metal3', orbitGlow: '--orbit-glow' };
+
+export function applyTheme(theme = {}) {
+  for (const [key, name] of Object.entries(THEME_VARS)) {
+    if (/^#[0-9a-f]{6}$/i.test(theme[key] || '')) document.documentElement.style.setProperty(name, theme[key]);
+  }
+  if (theme.bg) document.querySelector('meta[name=theme-color]').content = theme.bg;
+}
+
+const button = (label, href, { style = 'solid', arrow = false, before, ...props } = {}) =>
+  h('a', { href: safeUrl(href) || '#', ...props, class: `btn btn-${style} magnetic ${props.class || ''}` },
+    h('span', {}, before, label, arrow && icon('i-arrow', 'arrow')));
+const external = url => /^https?:/i.test(url || '') ? { target: '_blank', rel: 'noopener' } : {};
+
+const heading = (title, pill, ratio = .9, max = 200) =>
+  h('header', { class: 'heading' },
+    h('h2', { class: 'mega', 'data-fit': ratio, 'data-max': max, 'data-letters': true, 'aria-label': title }, h('span', { class: 'fit', 'aria-hidden': 'true' }, title)),
+    pill && h('span', { class: 'tag', 'data-reveal': 'up', 'data-delay': 300 }, pill));
+
+const section = (id, ...children) => h('section', { class: `section ${id}`, id, 'data-section': true }, children);
+
+function heroWord(word, at) {
+  const letters = [...String(word)];
+  const split = at > 0 && at < letters.length;
+  return h('span', { class: 'fit' }, split ? [letters.slice(0, at).join(''), h('br', { class: 'break' }), letters.slice(at).join('')] : word);
+}
+
+const BEAMS = [[6, 46, 22, .35, 8, 6.5, 1.2], [17, 2, 1.2, .7, 6, 4.6, .2], [29, 70, 30, .42, 9, 7, 2.4, 1], [44, 2, 1.2, .55, 7, 5.4, 3], [58, 34, 16, .38, 6.5, 6, .8, .5], [71, 2, 1.2, .65, 8, 4.2, 1.8], [83, 56, 26, .4, 7.5, 6.8, 3.6, 2], [94, 2, 1.2, .5, 6, 5, .5]];
+
+function ring() {
+  const box = h('div');
+  // static markup, no content involved
+  box.innerHTML = '<svg class="ring" viewBox="0 0 200 200" aria-hidden="true"><circle class="line" cx="100" cy="100" r="96" pathLength="1" stroke-dasharray="1"/><g><circle cx="100" cy="4" r="2.6"/></g></svg>';
+  return box.firstChild;
+}
+
+function hero({ hero: c, brand, sections }) {
+  return h('section', { class: 'hero', id: 'home', 'data-section': true },
+    h('div', { class: 'hero-light', 'aria-hidden': 'true' }, h('div', { class: 'hero-glow' }), h('div', { class: 'hero-corner' }),
+      h('div', { class: 'beams' }, BEAMS.map(([x, w, blur, o, t, fall, wait, lag = 0]) =>
+      h('div', { class: w === 2 ? 'beam thin' : 'beam', vars: { '--x': x + '%', '--w': w + 'px', '--blur': blur + 'px', '--o': o, '--t': t + 's', '--fall': fall + 's', '--wait': wait + 's', '--lag': lag + 's' } })))),
+    h('div', { class: 'hero-word', 'aria-hidden': 'true' },
+      h('div', { class: 'mega ghost', 'data-fit': .96, 'data-max': 2000 }, heroWord(c.word, c.wordMobileBreak)),
+      h('div', { class: 'mega', 'data-fit': .96, 'data-max': 2000, 'data-split': true }, heroWord(c.word, c.wordMobileBreak))),
+    h('div', { class: 'hero-figure' }, h('div', { class: 'figure-box' },
+      h('div', { class: 'halo' }), ring(),
+      c.image && h('picture', {},
+        c.imageMobile && h('source', { media: '(max-width:640px)', srcset: asset(c.imageMobile) }),
+        h('img', { src: asset(c.image), alt: `${brand.name} — ${brand.role}`, fetchpriority: 'high' })), h('div', { class: 'rim' }))),
+    h('div', { class: 'hero-text wrap' }, h('div', { class: 'hero-copy' },
+      h('h1', { 'data-enter': 1 }, c.hello),
+      h('p', { class: 'hero-role warm-text', 'data-enter': 2 }, brand.role.split(/(&)/).map(part => part === '&' ? h('em', {}, part) : part)),
+      h('p', { class: 'hero-lead', 'data-enter': 3 }, c.lead),
+      h('div', { class: 'hero-actions' },
+        sections.work && c.primaryBtn && h('div', { 'data-enter': 4 }, button(c.primaryBtn, '#work', { arrow: true })),
+        sections.contact && c.secondaryBtn && h('div', { 'data-enter': 5 }, button(c.secondaryBtn, '#contact', { style: 'glass' }))))),
+    c.scroll && h('a', { class: 'scroll-cue', href: sections.about ? '#about' : '#contact', 'data-enter': 6 }, h('i'), c.scroll));
+}
+
+function about({ about: c, brand, sections }) {
+  const speeds = [.12, .18, .22, .08];
+  return section('about', heading(c.title, c.pill),
+    h('div', { class: 'wrap about-grid' },
+      h('div', {},
+        h('p', { class: 'about-lead' }, c.lead),
+        h('div', { class: 'about-more' }, c.paragraphs.map((p, i) => h('p', { 'data-reveal': 'up', 'data-delay': [0, 120, 200][i] ?? 200 }, p))),
+        c.tools.length > 0 && h('div', { class: 'tools' },
+          h('span', { 'data-reveal': 'fade' }, c.toolsLabel),
+          h('div', { 'data-stagger': 90 }, c.tools.map(t => h('div', { class: 'tool', 'data-reveal': 'up' }, h('span', { class: 'badge' }, t.short), h('span', { dir: 'ltr' }, t.name))))),
+        c.stats.length > 0 && h('div', { class: 'stats', 'data-stagger': 120, vars: { '--columns': c.stats.length === 4 ? 2 : Math.min(c.stats.length, 3) } }, c.stats.map(s =>
+          h('div', { class: 'stat', 'data-reveal': 'up' }, h('b', { class: 'warm-text' }, h('i', { 'data-count': s.value, style: 'font-style:normal' }, String(s.value)), s.suffix), h('span', {}, s.label)))),
+        sections.contact && c.cta && h('div', { class: 'about-cta', 'data-reveal': 'up' }, button(c.cta, '#contact', { arrow: true }))),
+      h('figure', { class: 'about-card', 'data-reveal': 'clip' },
+        h('div', { class: 'about-frame' },
+          h('div', { class: 'about-photo' }, c.image && h('img', { src: asset(c.image), alt: brand.name, loading: 'lazy' })),
+          h('figcaption', {}, h('div', {}, brand.name, h('small', {}, brand.role)), h('i'))),
+        c.tools.slice(0, 4).map((t, i) => h('span', { class: 'badge floating', 'data-drift': speeds[i], 'aria-hidden': 'true' }, t.short)))));
+}
+
+function ribbons({ ribbons: words }) {
+  const line = hollow => words.map((w, i) => [h('span', { class: hollow && i % 2 === 0 ? 'hollow' : '' }, w), icon('i-star')]);
+  return h('section', { class: 'ribbons', 'aria-label': words.join('، ') },
+    h('div', { class: 'ribbon ribbon-back', 'aria-hidden': 'true' }, h('div', { class: 'track', 'data-loop': 55 }, line(true))),
+    h('div', { class: 'ribbon ribbon-front', 'aria-hidden': 'true' }, h('div', { class: 'track', 'data-loop': -70 }, line(false))));
+}
+
+function services({ services: c, contact }) {
+  return section('services', heading(c.title, c.pill),
+    h('div', { class: 'wrap' }, h('div', { class: 'services-grid', 'data-stagger': 110 }, c.items.map((s, i) =>
+      h('article', { class: 'service', 'data-reveal': 'up' }, h('div', { class: 'service-card' },
+        h('div', { class: 'service-top' }, h('b', { class: 'warm-text' }, two(i + 1)), h('span', { class: 'service-icon' }, icon(`service-${+s.icon || (i % 6) + 1}`))),
+        h('h3', {}, s.title), h('span', { class: 'latin-label' }, s.en), h('p', {}, s.desc),
+        c.linkLabel && h('a', { href: safeUrl(contact.button.url) || '#contact', ...external(contact.button.url) }, c.linkLabel, icon('i-arrow'))))))));
+}
+
+const work = ({ work: c }) => section('work', heading(c.title, c.pill),
+  h('div', { class: 'sphere', 'data-reveal': 'fade', role: 'group', 'aria-label': c.hint }), h('p', { class: 'hint', 'data-reveal': 'fade' }, c.hint));
+
+const videos = ({ videos: c }) => section('videos', heading(c.title, c.pill, .92, 190),
+  h('div', { class: 'reel', 'data-reveal': 'fade', role: 'group', 'aria-label': c.title }, h('div', { class: 'reel-track' })), h('p', { class: 'hint', 'data-reveal': 'fade' }, c.hint));
+
+const clients = ({ clients: c }) => section('clients', heading(c.title, c.pill, .86, 240),
+  h('div', { class: 'quotes', 'data-reveal': 'fade' }, h('div', { class: 'track', 'data-loop': -34, 'data-calm': true },
+    c.items.map(q => h('article', { class: 'quote' }, h('div', {}, icon('i-quote'), h('p', {}, q.text), q.role && h('span', {}, q.role)))))));
+
+const contact = ({ contact: c }) => h('section', { class: 'contact', id: 'contact', 'data-section': true }, h('div', { class: 'wrap' },
+  c.pill && h('span', { class: 'tag', 'data-reveal': 'up' }, c.pill),
+  h('div', { class: 'grow' }, h('h2', { class: 'mega', 'data-fit': .94, 'data-max': 260, 'data-letters': true, 'aria-label': c.title }, h('span', { class: 'fit', 'aria-hidden': 'true' }, c.title))),
+  h('h3', { 'data-rise': true }, c.heading),
+  h('p', { class: 'contact-lead', 'data-reveal': 'up', 'data-delay': 200 }, c.lead),
+  c.button.label && h('div', { 'data-reveal': 'scale', 'data-delay': 300 }, button(c.button.label, c.button.url, { class: 'contact-main', before: icon('i-send'), ...external(c.button.url) })),
+  h('div', { class: 'socials', 'data-stagger': 90 }, c.socials.map(s => h('div', { 'data-reveal': 'up' }, button(s.label, s.url, { style: 'glass', before: icon(`s-${s.icon}`), ...external(s.url) }))))));
+
+const LINKS = ['home', 'about', 'services', 'work', 'videos', 'clients'];
+
+export function render(content) {
+  // a section with nothing in it would only show a bare title
+  const sections = { ...content.sections, home: true };
+  if (!content.services.items.length) sections.services = false;
+  if (!content.work.projects.some(p => p.images?.length)) sections.work = false;
+  if (!content.videos.items.length) sections.videos = false;
+  if (!content.clients.items.length) sections.clients = false;
+  if (!content.ribbons.length) sections.ribbons = false;
+  const site = { ...content, sections };
+  const { nav, brand, meta, footer } = site;
+  const links = LINKS.filter(id => sections[id] && nav[id]);
+
+  applyTheme(content.theme);
+  document.title = meta.title;
+  document.querySelector('meta[name=description]').content = meta.description;
+
+  document.querySelector('#app').replaceChildren(
+    h('header', { class: 'nav' },
+      h('a', { class: 'logo', href: '#home', 'aria-label': brand.name }, brand.logoImage ? h('img', { src: asset(brand.logoImage), alt: brand.name }) : brand.logoText),
+      h('nav', { class: 'menu', 'aria-label': 'القائمة الرئيسية' }, h('i'), links.map(id => h('a', { href: `#${id}`, 'data-link': id }, nav[id]))),
+      sections.contact ? button(nav.cta, '#contact', { style: 'glass', arrow: true, 'data-link': 'contact' }) : h('span'),
+      h('button', { class: 'burger', type: 'button', 'aria-label': 'فتح القائمة', 'aria-expanded': 'false', 'aria-controls': 'drawer' }, h('i'), h('i'))),
+    h('div', { class: 'drawer', id: 'drawer' },
+      links.map((id, i) => h('a', { href: `#${id}`, 'data-link': id, vars: { '--i': i } }, h('small', {}, two(i + 1)), nav[id])),
+      sections.contact && button(nav.cta, '#contact', { arrow: true })),
+    h('main', {}, hero(site), ...Object.entries({ about, ribbons, services, work, videos, clients, contact }).filter(([id]) => sections[id]).map(([, build]) => build(site))),
+    h('footer', { class: 'footer' }, h('div', { class: 'wrap' }, h('span', {}, `© ${new Date().getFullYear()} ${footer.text}`), h('a', { href: '#home' }, footer.toTop, icon('i-up')))));
+}

@@ -1,0 +1,1186 @@
+// Field-definition-driven form renderer, theme palette editor, arrays, and media controls.
+import { h, svgIcon, uid } from './dom.js';
+import {
+  THEME_KEYS,
+  THEME_PRESETS,
+  ORIGINAL_PALETTE,
+  SERVICE_ICONS,
+  SOCIAL_ICONS,
+  VIDEO_RATIOS,
+  getAt,
+  isSafeLinkUrl,
+  isSafeMediaUrl,
+} from './schema.js';
+import {
+  contrastRatio,
+  normalizeHex,
+  resolveAdminAsset,
+  processImageFile,
+  measureImageUrl,
+  processVideoFile,
+  probeVideoSource,
+} from './media.js';
+
+let activeDrag = null; // { groupKey, index }
+
+function isFilesDrag(event) {
+  const types = event.dataTransfer?.types;
+  return types ? [...types].includes('Files') : false;
+}
+
+function moveItem(arr, from, to) {
+  if (from === to || from < 0 || to < 0 || from >= arr.length || to >= arr.length) return false;
+  const [item] = arr.splice(from, 1);
+  arr.splice(to, 0, item);
+  return true;
+}
+
+function makeFieldWrap(labelText, inputEl, { id, hint, errorEl } = {}) {
+  return h('div', { class: 'field' },
+    h('label', { class: 'field-label', for: id }, labelText),
+    inputEl,
+    hint && h('p', { class: 'field-hint' }, hint),
+    errorEl || null
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Theme section
+// ---------------------------------------------------------------------------
+
+function contrastStatus(ratio) {
+  if (ratio == null) return { level: 'warn', text: 'غير صالح' };
+  if (ratio >= 4.5) return { level: 'ok', text: `ممتاز (${ratio.toFixed(2)}:1)` };
+  if (ratio >= 3.0) return { level: 'warn', text: `تباين منخفض (${ratio.toFixed(2)}:1 — يُنصح بـ 4.5:1 فأكثر)` };
+  return { level: 'bad', text: `تباين ضعيف جدًا (${ratio.toFixed(2)}:1 — يصعب قراءته)` };
+}
+
+function renderContrastCards(theme) {
+  const textOnBg = contrastRatio(theme.text, theme.bg);
+  const bgOnPrimary = contrastRatio(theme.bg, theme.primary);
+  const st1 = contrastStatus(textOnBg);
+  const st2 = contrastStatus(bgOnPrimary);
+
+  const card1 = h('div', { class: `contrast-card is-${st1.level}` },
+    h('div', {
+      class: 'contrast-swatch',
+      style: `background:${theme.bg}; color:${theme.text};`,
+    }, 'نص عربي'),
+    h('div', { class: 'contrast-info' },
+      h('strong', {}, 'تباين النص على الخلفية (text / bg)'),
+      h('span', { class: 'contrast-badge' }, st1.text)
+    )
+  );
+
+  const card2 = h('div', { class: `contrast-card is-${st2.level}` },
+    h('div', {
+      class: 'contrast-swatch is-btn',
+      style: `background:linear-gradient(115deg, ${theme.primary}, ${theme.secondary}); color:${theme.bg};`,
+    }, 'زر رئيسي'),
+    h('div', { class: 'contrast-info' },
+      h('strong', {}, 'تباين نص الأزرار على الأساسي (bg / primary)'),
+      h('span', { class: 'contrast-badge' }, st2.text)
+    )
+  );
+
+  return h('div', { class: 'contrast-grid', 'aria-live': 'polite' }, card1, card2);
+}
+
+function renderThemeSection(section, ctx) {
+  const theme = ctx.getDraft().theme || {};
+  const root = h('div', { class: 'theme-editor' });
+  const contrastSlot = h('div', { class: 'contrast-slot' }, renderContrastCards(theme));
+  const updateContrast = () => contrastSlot.replaceChildren(renderContrastCards(ctx.getDraft().theme || {}));
+
+  const presetsRow = h('div', { class: 'presets-grid' },
+    THEME_PRESETS.map((preset) => {
+      const matches = THEME_KEYS.every((k) => String(theme[k.key] || '').toUpperCase() === preset.palette[k.key].toUpperCase());
+      return h('button', {
+        type: 'button',
+        class: `preset-btn ${matches ? 'is-active' : ''}`,
+        onclick: () => {
+          ctx.commitChange((draft) => {
+            draft.theme = { ...preset.palette };
+          }, { rerender: true, previewMode: 'theme' });
+          ctx.toast(`تم تطبيق لوحة "${preset.name}".`);
+        },
+      },
+        h('span', { class: 'preset-dots', 'aria-hidden': 'true' },
+          [preset.palette.bg, preset.palette.bgSoft, preset.palette.primary, preset.palette.text].map((hex) =>
+            h('i', { style: `background:${hex}` })
+          )
+        ),
+        h('span', { class: 'preset-name' }, preset.name)
+      );
+    })
+  );
+
+  const resetBtn = h('button', {
+    type: 'button',
+    class: 'btn btn-ghost btn-sm',
+    onclick: () => {
+      ctx.commitChange((draft) => {
+        draft.theme = { ...ORIGINAL_PALETTE };
+      }, { rerender: true, previewMode: 'theme' });
+      ctx.toast('تمت استعادة الألوان الأصلية.');
+    },
+  }, svgIcon('i-undo'), 'استعادة الألوان الأصلية');
+
+  const controlsGrid = h('div', { class: 'color-grid' },
+    section.fields.map((field) => {
+      const key = field.themeKey;
+      const val = String(theme[key] || '#000000').toUpperCase();
+      const pickerId = uid('clr');
+      const hexId = uid('hex');
+      const errEl = h('p', { class: 'field-error', hidden: true }, 'أدخل كود لون بصيغة #RRGGBB (مثل #E07C98).');
+
+      const picker = h('input', {
+        id: pickerId,
+        type: 'color',
+        class: 'color-picker',
+        value: /^#[0-9A-F]{6}$/i.test(val) ? val : '#000000',
+        'aria-label': `منتقي ${field.label}`,
+      });
+      const hexInput = h('input', {
+        id: hexId,
+        type: 'text',
+        class: 'input mono ltr',
+        dir: 'ltr',
+        value: val,
+        maxlength: 7,
+        spellcheck: 'false',
+        'aria-label': `كود ${field.label}`,
+      });
+
+      const applyColor = (nextHex, coalesceKey) => {
+        ctx.commitChange((draft) => {
+          draft.theme[key] = nextHex;
+        }, { coalesceKey, previewMode: 'theme' });
+        updateContrast();
+      };
+
+      picker.addEventListener('input', () => {
+        const nextHex = picker.value.toUpperCase();
+        hexInput.value = nextHex;
+        hexInput.classList.remove('is-invalid');
+        errEl.hidden = true;
+        applyColor(nextHex, `theme.${key}.picker`);
+      });
+
+      hexInput.addEventListener('input', () => {
+        const normalized = normalizeHex(hexInput.value);
+        if (!normalized) {
+          hexInput.classList.add('is-invalid');
+          errEl.hidden = false;
+          return;
+        }
+        hexInput.classList.remove('is-invalid');
+        errEl.hidden = true;
+        picker.value = normalized;
+        applyColor(normalized, `theme.${key}.hex`);
+      });
+
+      hexInput.addEventListener('blur', () => {
+        const normalized = normalizeHex(hexInput.value);
+        if (normalized) hexInput.value = normalized;
+      });
+
+      return h('div', { class: 'color-card' },
+        h('div', { class: 'color-card-top' },
+          h('label', { class: 'field-label', for: hexId }, field.label),
+          h('span', { class: 'field-hint' }, field.hint)
+        ),
+        h('div', { class: 'color-controls' }, picker, hexInput),
+        errEl
+      );
+    })
+  );
+
+  root.append(
+    h('div', { class: 'panel-block' },
+      h('div', { class: 'block-head' },
+        h('h3', {}, 'فحص التباين (WCAG AA)'),
+        resetBtn
+      ),
+      contrastSlot
+    ),
+    h('div', { class: 'panel-block' },
+      h('h3', {}, 'لوحات ألوان جاهزة'),
+      presetsRow
+    ),
+    h('div', { class: 'panel-block' },
+      h('h3', {}, 'تخصيص الألوان الفردية'),
+      controlsGrid
+    )
+  );
+  return root;
+}
+
+// ---------------------------------------------------------------------------
+// Sections toggle view
+// ---------------------------------------------------------------------------
+
+function renderSectionsToggle(section, ctx) {
+  const data = ctx.getDraft();
+  const list = h('div', { class: 'toggles-list' },
+    section.fields.map((field) => {
+      const id = uid('sec');
+      const checked = Boolean(getAt(data, field.key));
+      const input = h('input', {
+        id,
+        type: 'checkbox',
+        class: 'switch-input',
+        checked,
+        onchange: () => {
+          ctx.commitChange((draft) => {
+            const parts = field.key.split('.');
+            draft[parts[0]][parts[1]] = input.checked;
+          });
+        },
+      });
+      return h('label', { class: 'toggle-row', for: id },
+        h('span', { class: 'toggle-text' }, field.label),
+        h('span', { class: 'switch' }, input, h('span', { class: 'switch-track', 'aria-hidden': 'true' }))
+      );
+    })
+  );
+  return h('div', { class: 'panel-block' },
+    list,
+    h('p', { class: 'notice-box' },
+      'ملاحظة: الواجهة الرئيسية (Home) ظاهرة دائمًا. كما تُخفى الأقسام التي لا تحتوي على عناصر (مثل الخدمات أو الأعمال أو الفيديوهات الفارغة) تلقائيًا حتى تضاف إليها عناصر.'
+    )
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Media fields (Single image, Project multi-images, Video + poster)
+// ---------------------------------------------------------------------------
+
+function renderImageControl({ value, slug, label, hint, onChange, onRemove, ctx, compact = false }) {
+  const id = uid('img');
+  const urlId = uid('imgurl');
+  const fileInput = h('input', {
+    id,
+    type: 'file',
+    accept: '.png,.jpg,.jpeg,.webp,.avif,.gif,.svg,image/*',
+    class: 'sr-only',
+  });
+  const urlInput = h('input', {
+    id: urlId,
+    type: 'url',
+    dir: 'ltr',
+    class: 'input ltr',
+    placeholder: 'https://example.com/image.webp',
+    value: /^https?:\/\//i.test(value || '') ? value : '',
+  });
+  const errEl = h('p', { class: 'field-error', hidden: true });
+  const statusEl = h('span', { class: 'media-status', hidden: true });
+
+  const resolved = resolveAdminAsset(value, ctx.getPreviewAssets());
+  const thumb = resolved
+    ? h('img', { src: resolved, alt: label || 'معاينة الصورة', loading: 'lazy' })
+    : h('div', { class: 'thumb-empty' }, svgIcon('i-image'), h('span', {}, 'لا توجد صورة'));
+
+  const handleFiles = async (files) => {
+    const file = files?.[0];
+    if (!file) return;
+    errEl.hidden = true;
+    statusEl.hidden = false;
+    statusEl.textContent = 'جاري تجهيز الصورة...';
+    try {
+      const processed = await processImageFile(file, slug);
+      ctx.registerPendingFile(processed.path, processed.blob);
+      onChange(processed.path, processed);
+    } catch (err) {
+      errEl.textContent = err.message || 'تعذّر معالجة الصورة.';
+      errEl.hidden = false;
+    } finally {
+      statusEl.hidden = true;
+      fileInput.value = '';
+    }
+  };
+
+  fileInput.addEventListener('change', () => handleFiles(fileInput.files));
+
+  const dropzone = h('div', { class: `media-box ${compact ? 'is-compact' : ''}` },
+    h('div', { class: 'thumb-frame is-checkered' }, thumb),
+    h('div', { class: 'media-actions-col' },
+      h('div', { class: 'media-btns' },
+        h('label', { class: 'btn btn-soft btn-sm', for: id, tabindex: '0', onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); } } },
+          svgIcon('i-upload'),
+          value ? 'استبدال الصورة' : 'رفع صورة'
+        ),
+        value && h('button', {
+          type: 'button',
+          class: 'btn btn-ghost btn-sm is-danger',
+          onclick: () => {
+            if (onRemove) onRemove();
+            else onChange('', null);
+          },
+        }, svgIcon('i-trash'), 'إزالة'),
+        fileInput
+      ),
+      h('div', { class: 'url-inline' },
+        urlInput,
+        h('button', {
+          type: 'button',
+          class: 'btn btn-ghost btn-sm',
+          onclick: () => {
+            const raw = urlInput.value.trim();
+            if (!raw) return;
+            if (!isSafeMediaUrl(raw) || (!/^https:\/\//i.test(raw) && !/^(uploads|assets)\//.test(raw))) {
+              errEl.textContent = 'أدخل رابطًا يبدأ بـ https:// (أو مسارًا صالحًا داخل uploads/ أو assets/).';
+              errEl.hidden = false;
+              return;
+            }
+            errEl.hidden = true;
+            onChange(raw, null);
+          },
+        }, 'استخدام الرابط')
+      ),
+      value && h('p', { class: 'media-path ltr', dir: 'ltr', title: value }, value),
+      statusEl,
+      errEl,
+      h('p', { class: 'drop-hint' }, 'أو اسحب الصورة وأفلتها هنا (تُحجّم الصور النقطية تلقائيًا حتى 2000px بصيغة WebP)')
+    )
+  );
+
+  dropzone.addEventListener('dragover', (e) => {
+    if (!isFilesDrag(e)) return;
+    e.preventDefault();
+    dropzone.classList.add('is-drop-active');
+  });
+  dropzone.addEventListener('dragleave', () => dropzone.classList.remove('is-drop-active'));
+  dropzone.addEventListener('drop', (e) => {
+    if (!isFilesDrag(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    dropzone.classList.remove('is-drop-active');
+    handleFiles(e.dataTransfer.files);
+  });
+
+  return h('div', { class: 'field' },
+    label && h('span', { class: 'field-label' }, label),
+    dropzone,
+    hint && h('p', { class: 'field-hint' }, hint)
+  );
+}
+
+function renderProjectImagesField(images, slug, getTargetArray, ctx) {
+  const fileId = uid('projimgs');
+  const urlId = uid('projurl');
+  const multiInput = h('input', {
+    id: fileId,
+    type: 'file',
+    multiple: true,
+    accept: '.png,.jpg,.jpeg,.webp,.avif,.gif,.svg,image/*',
+    class: 'sr-only',
+  });
+  const urlInput = h('input', {
+    id: urlId,
+    type: 'url',
+    dir: 'ltr',
+    class: 'input ltr',
+    placeholder: 'إضافة رابط صورة https://...',
+  });
+  const errEl = h('p', { class: 'field-error', hidden: true });
+  const statusEl = h('span', { class: 'media-status', hidden: true });
+
+  const uploadMany = async (fileList) => {
+    const files = [...(fileList || [])];
+    if (!files.length) return;
+    errEl.hidden = true;
+    statusEl.hidden = false;
+    statusEl.textContent = `جاري معالجة ${files.length} صورة...`;
+    const added = [];
+    const failed = [];
+    for (const file of files) {
+      try {
+        const res = await processImageFile(file, slug);
+        ctx.registerPendingFile(res.path, res.blob);
+        added.push({ src: res.path, ratio: res.ratio });
+      } catch (err) {
+        failed.push(`${file.name}: ${err.message}`);
+      }
+    }
+    statusEl.hidden = true;
+    multiInput.value = '';
+    if (added.length) {
+      ctx.commitChange((draft) => {
+        const target = getTargetArray(draft);
+        target.push(...added);
+      }, { rerender: true });
+      ctx.toast(`تمت إضافة ${added.length} صورة إلى المشروع.`);
+    }
+    if (failed.length) {
+      errEl.textContent = failed[0];
+      errEl.hidden = false;
+    }
+  };
+
+  multiInput.addEventListener('change', () => uploadMany(multiInput.files));
+
+  const addByUrl = async () => {
+    const raw = urlInput.value.trim();
+    if (!raw) return;
+    if (!isSafeMediaUrl(raw) || (!/^https:\/\//i.test(raw) && !/^(uploads|assets)\//.test(raw))) {
+      errEl.textContent = 'أدخل رابط صورة يبدأ بـ https://';
+      errEl.hidden = false;
+      return;
+    }
+    errEl.hidden = true;
+    let ratio = 0.8;
+    try {
+      const dims = await measureImageUrl(resolveAdminAsset(raw, ctx.getPreviewAssets()));
+      if (dims.ratio > 0) ratio = dims.ratio;
+    } catch { /* keep fallback 0.8 */ }
+    ctx.commitChange((draft) => {
+      const target = getTargetArray(draft);
+      target.push({ src: raw, ratio });
+    }, { rerender: true });
+    urlInput.value = '';
+  };
+
+  const groupKey = `proj-imgs-${uid('g')}`;
+  const cards = h('div', { class: 'proj-images-grid' },
+    images.length === 0
+      ? h('p', { class: 'empty-inline' }, 'لا توجد صور في هذا المشروع بعد. ارفع صورًا أو أسقطها هنا.')
+      : images.map((img, idx) => {
+        const replaceId = uid('repimg');
+        const ratioId = uid('ratio');
+        const replaceInput = h('input', {
+          id: replaceId,
+          type: 'file',
+          accept: '.png,.jpg,.jpeg,.webp,.avif,.gif,.svg,image/*',
+          class: 'sr-only',
+        });
+        replaceInput.addEventListener('change', async () => {
+          const f = replaceInput.files?.[0];
+          if (!f) return;
+          try {
+            const res = await processImageFile(f, slug);
+            ctx.registerPendingFile(res.path, res.blob);
+            ctx.commitChange((draft) => {
+              const target = getTargetArray(draft);
+              if (target[idx]) {
+                target[idx].src = res.path;
+                target[idx].ratio = res.ratio;
+              }
+            }, { rerender: true });
+          } catch (err) {
+            ctx.toast(err.message || 'تعذّر استبدال الصورة.', { kind: 'error' });
+          } finally {
+            replaceInput.value = '';
+          }
+        });
+
+        const ratioInput = h('input', {
+          id: ratioId,
+          type: 'number',
+          step: '0.01',
+          min: '0.2',
+          max: '5',
+          class: 'input input-xs ltr',
+          dir: 'ltr',
+          value: img.ratio ?? 0.8,
+          oninput: () => {
+            const v = parseFloat(ratioInput.value);
+            if (!Number.isFinite(v) || v <= 0) return;
+            ctx.commitChange((draft) => {
+              const target = getTargetArray(draft);
+              if (target[idx]) target[idx].ratio = Number(v.toFixed(3));
+            }, { coalesceKey: `${groupKey}.ratio.${idx}` });
+          },
+        });
+
+        const card = h('div', { class: 'proj-img-card', draggable: 'true' },
+          h('div', { class: 'proj-img-head' },
+            h('span', {
+              class: 'icon-btn array-handle',
+              title: 'اسحب لإعادة الترتيب',
+              'aria-hidden': 'true',
+            }, svgIcon('i-grip')),
+            h('span', { class: 'idx-pill' }, `#${idx + 1}`),
+            h('div', { class: 'item-actions' },
+              h('button', {
+                type: 'button',
+                class: 'icon-btn',
+                disabled: idx === 0,
+                'aria-label': 'نقل الصورة لأعلى',
+                title: 'تحريك لأعلى',
+                onclick: () => ctx.commitChange((draft) => moveItem(getTargetArray(draft), idx, idx - 1), { rerender: true }),
+              }, svgIcon('i-up')),
+              h('button', {
+                type: 'button',
+                class: 'icon-btn',
+                disabled: idx === images.length - 1,
+                'aria-label': 'نقل الصورة لأسفل',
+                title: 'تحريك لأسفل',
+                onclick: () => ctx.commitChange((draft) => moveItem(getTargetArray(draft), idx, idx + 1), { rerender: true }),
+              }, svgIcon('i-down')),
+              h('button', {
+                type: 'button',
+                class: 'icon-btn is-danger',
+                'aria-label': 'حذف الصورة',
+                title: 'حذف الصورة',
+                onclick: () => {
+                  const deleted = structuredClone(img);
+                  const changeId = ctx.commitChange((draft) => {
+                    getTargetArray(draft).splice(idx, 1);
+                  }, { rerender: true });
+                  ctx.toastDelete('تم حذف الصورة من المشروع.', changeId, () => {
+                    ctx.commitChange((draft) => {
+                      const arr = getTargetArray(draft);
+                      arr.splice(Math.min(idx, arr.length), 0, deleted);
+                    }, { rerender: true });
+                  });
+                },
+              }, svgIcon('i-trash'))
+            )
+          ),
+          h('div', { class: 'proj-img-thumb is-checkered' },
+            h('img', { src: resolveAdminAsset(img.src, ctx.getPreviewAssets()), alt: `صورة ${idx + 1}`, loading: 'lazy' })
+          ),
+          h('div', { class: 'proj-img-meta' },
+            h('label', { class: 'btn btn-ghost btn-xs', for: replaceId, tabindex: '0', onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); replaceInput.click(); } } }, 'استبدال'),
+            replaceInput,
+            h('label', { class: 'ratio-inline', for: ratioId },
+              h('span', {}, 'النسبة:'),
+              ratioInput
+            )
+          )
+        );
+
+        let pointerOnInput = false;
+        card.addEventListener('pointerdown', (e) => {
+          pointerOnInput = Boolean(e.target.closest('input, textarea, select'));
+        });
+        card.addEventListener('dragstart', (e) => {
+          if (pointerOnInput) { e.preventDefault(); return; }
+          e.stopPropagation();
+          activeDrag = { groupKey, index: idx };
+          card.classList.add('is-dragging');
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('application/x-portfolio-reorder', String(idx));
+        });
+        card.addEventListener('dragend', () => {
+          activeDrag = null;
+          card.classList.remove('is-dragging');
+        });
+        card.addEventListener('dragover', (e) => {
+          if (!activeDrag || activeDrag.groupKey !== groupKey) return;
+          e.preventDefault();
+          e.stopPropagation();
+          card.classList.add('drag-over');
+        });
+        card.addEventListener('dragleave', () => card.classList.remove('drag-over'));
+        card.addEventListener('drop', (e) => {
+          if (!activeDrag || activeDrag.groupKey !== groupKey) return;
+          e.preventDefault();
+          e.stopPropagation();
+          card.classList.remove('drag-over');
+          const from = activeDrag.index;
+          activeDrag = null;
+          if (from !== idx) {
+            ctx.commitChange((draft) => moveItem(getTargetArray(draft), from, idx), { rerender: true });
+          }
+        });
+
+        return card;
+      })
+  );
+
+  const dropBox = h('div', { class: 'proj-upload-zone' },
+    h('div', { class: 'media-btns' },
+      h('label', { class: 'btn btn-soft btn-sm', for: fileId, tabindex: '0', onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); multiInput.click(); } } },
+        svgIcon('i-upload'),
+        'رفع صور متعددة'
+      ),
+      multiInput,
+      h('div', { class: 'url-inline' },
+        urlInput,
+        h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: addByUrl }, 'إضافة بالرابط')
+      )
+    ),
+    statusEl,
+    errEl,
+    cards
+  );
+
+  dropBox.addEventListener('dragover', (e) => {
+    if (!isFilesDrag(e)) return;
+    e.preventDefault();
+    dropBox.classList.add('is-drop-active');
+  });
+  dropBox.addEventListener('dragleave', () => dropBox.classList.remove('is-drop-active'));
+  dropBox.addEventListener('drop', (e) => {
+    if (!isFilesDrag(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    dropBox.classList.remove('is-drop-active');
+    uploadMany(e.dataTransfer.files);
+  });
+
+  return h('div', { class: 'field' },
+    h('span', { class: 'field-label' }, 'صور المشروع (يُحسب التناسب عرض/ارتفاع تلقائيًا)'),
+    dropBox
+  );
+}
+
+function renderVideoSourceField({ item, itemIndex, ctx }) {
+  const fileId = uid('vid');
+  const urlId = uid('vidurl');
+  const fileInput = h('input', {
+    id: fileId,
+    type: 'file',
+    accept: '.mp4,.webm,video/mp4,video/webm',
+    class: 'sr-only',
+  });
+  const urlInput = h('input', {
+    id: urlId,
+    type: 'url',
+    dir: 'ltr',
+    class: 'input ltr',
+    placeholder: 'https://example.com/video.mp4',
+    value: /^https?:\/\//i.test(item.src || '') ? item.src : '',
+  });
+  const errEl = h('p', { class: 'field-error', hidden: true });
+  const warnText = item.src ? ctx.getVideoNotice(item.src) : '';
+  const warnEl = h('p', { class: 'field-warning', hidden: !warnText }, warnText || '');
+  const statusEl = h('span', { class: 'media-status', hidden: true });
+
+  const resolvedSrc = resolveAdminAsset(item.src, ctx.getPreviewAssets());
+  const previewVideo = resolvedSrc
+    ? h('video', {
+      src: resolvedSrc,
+      poster: resolveAdminAsset(item.poster, ctx.getPreviewAssets()) || undefined,
+      controls: true,
+      playsinline: true,
+      preload: 'metadata',
+      class: 'video-mini-player',
+    })
+    : h('div', { class: 'thumb-empty' }, svgIcon('i-video'), h('span', {}, 'لا يوجد فيديو'));
+
+  const handleVideoFile = async (files) => {
+    const file = files?.[0];
+    if (!file) return;
+    errEl.hidden = true;
+    statusEl.hidden = false;
+    statusEl.textContent = 'جاري تحليل الفيديو والتقاط الغلاف...';
+    try {
+      const res = await processVideoFile(file, 'video');
+      ctx.registerPendingFile(res.videoPath, res.videoBlob);
+      if (res.posterBlob && res.posterPath) {
+        ctx.registerPendingFile(res.posterPath, res.posterBlob);
+      }
+      ctx.setVideoNotice(res.videoPath, res.sizeWarning || '');
+      ctx.commitChange((draft) => {
+        const target = draft.videos.items[itemIndex];
+        if (!target) return;
+        target.src = res.videoPath;
+        target.ratio = res.ratio;
+        if (res.posterPath) target.poster = res.posterPath;
+      }, { rerender: true });
+      if (res.sizeWarning) ctx.toast(res.sizeWarning, { kind: 'warn' });
+      else ctx.toast('تمت إضافة الفيديو وضبط النسبة والغلاف تلقائيًا.');
+    } catch (err) {
+      errEl.textContent = err.message || 'تعذّر معالجة الفيديو.';
+      errEl.hidden = false;
+    } finally {
+      statusEl.hidden = true;
+      fileInput.value = '';
+    }
+  };
+
+  fileInput.addEventListener('change', () => handleVideoFile(fileInput.files));
+
+  const applyVideoUrl = async () => {
+    const raw = urlInput.value.trim();
+    if (!raw) return;
+    if (!isSafeMediaUrl(raw) || (!/^https:\/\//i.test(raw) && !/^(uploads|assets)\//.test(raw))) {
+      errEl.textContent = 'أدخل رابط فيديو مباشر يبدأ بـ https://';
+      errEl.hidden = false;
+      return;
+    }
+    errEl.hidden = true;
+    statusEl.hidden = false;
+    statusEl.textContent = 'جاري فحص الفيديو والتقاط الغلاف...';
+    const probe = await probeVideoSource(resolveAdminAsset(raw, ctx.getPreviewAssets()), 'video-poster');
+    statusEl.hidden = true;
+    if (probe.posterBlob && probe.posterPath) {
+      ctx.registerPendingFile(probe.posterPath, probe.posterBlob);
+    }
+    const notice = probe.corsBlocked
+      ? 'تنبيه CORS: يمنع الخادم الخارجي التقاط صورة الغلاف تلقائيًا. يُرجى رفع أو لصق صورة غلاف يدويًا أدناه.'
+      : '';
+    ctx.setVideoNotice(raw, notice);
+    ctx.commitChange((draft) => {
+      const target = draft.videos.items[itemIndex];
+      if (!target) return;
+      target.src = raw;
+      if (probe.ratio) target.ratio = probe.ratio;
+      if (probe.posterPath) target.poster = probe.posterPath;
+    }, { rerender: true });
+    if (notice) ctx.toast(notice, { kind: 'warn' });
+  };
+
+  const recapturePoster = async () => {
+    if (!item.src) return;
+    errEl.hidden = true;
+    statusEl.hidden = false;
+    statusEl.textContent = 'جاري التقاط الغلاف عند الثانية الأولى...';
+    const probe = await probeVideoSource(resolveAdminAsset(item.src, ctx.getPreviewAssets()), 'video-poster');
+    statusEl.hidden = true;
+    if (probe.posterBlob && probe.posterPath) {
+      ctx.registerPendingFile(probe.posterPath, probe.posterBlob);
+      ctx.setVideoNotice(item.src, '');
+      ctx.commitChange((draft) => {
+        const target = draft.videos.items[itemIndex];
+        if (!target) return;
+        target.poster = probe.posterPath;
+        if (probe.ratio) target.ratio = probe.ratio;
+      }, { rerender: true });
+      ctx.toast('تم تحديث صورة الغلاف من الفيديو.');
+    } else {
+      const msg = probe.corsBlocked
+        ? 'يمنع الخادم الخارجي التقاط الإطار بسبب قيود CORS — أضف صورة غلاف يدويًا أدناه.'
+        : 'تعذّر التقاط إطار تلقائيًا من هذا الفيديو. يمكنك إضافة صورة غلاف يدويًا أدناه.';
+      ctx.setVideoNotice(item.src, msg);
+      warnEl.textContent = msg;
+      warnEl.hidden = false;
+    }
+  };
+
+  const box = h('div', { class: 'media-box' },
+    h('div', { class: 'thumb-frame is-video' }, previewVideo),
+    h('div', { class: 'media-actions-col' },
+      h('div', { class: 'media-btns' },
+        h('label', { class: 'btn btn-soft btn-sm', for: fileId, tabindex: '0', onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); } } },
+          svgIcon('i-upload'),
+          item.src ? 'استبدال الفيديو' : 'رفع MP4 / WebM'
+        ),
+        item.src && h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: recapturePoster }, 'التقاط غلاف تلقائي'),
+        fileInput
+      ),
+      h('div', { class: 'url-inline' },
+        urlInput,
+        h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: applyVideoUrl }, 'استخدام الرابط')
+      ),
+      item.src && h('p', { class: 'media-path ltr', dir: 'ltr', title: item.src }, item.src),
+      statusEl,
+      warnEl,
+      errEl,
+      h('p', { class: 'drop-hint' }, 'يدعم MP4 وWebM (تحذير فوق 25 ميجابايت، والحد الأقصى 95 ميجابايت).')
+    )
+  );
+
+  box.addEventListener('dragover', (e) => {
+    if (!isFilesDrag(e)) return;
+    e.preventDefault();
+    box.classList.add('is-drop-active');
+  });
+  box.addEventListener('dragleave', () => box.classList.remove('is-drop-active'));
+  box.addEventListener('drop', (e) => {
+    if (!isFilesDrag(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    box.classList.remove('is-drop-active');
+    handleVideoFile(e.dataTransfer.files);
+  });
+
+  return h('div', { class: 'field' },
+    h('span', { class: 'field-label' }, 'ملف الفيديو أو رابط مباشر'),
+    box
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Generic field & array renderer
+// ---------------------------------------------------------------------------
+
+function renderPrimitiveField(field, value, onUpdate, ctx) {
+  const id = uid('inp');
+
+  if (field.type === 'textarea') {
+    const el = h('textarea', {
+      id,
+      class: `textarea ${field.dir === 'ltr' ? 'ltr' : ''}`,
+      dir: field.dir || 'rtl',
+      rows: field.rows || 3,
+      placeholder: field.placeholder || '',
+      value: value ?? '',
+      oninput: () => onUpdate(el.value, { coalesceKey: field.coalesceKey || id }),
+    });
+    return makeFieldWrap(field.label, el, { id, hint: field.hint });
+  }
+
+  if (field.type === 'number') {
+    const el = h('input', {
+      id,
+      type: 'number',
+      class: 'input ltr',
+      dir: 'ltr',
+      min: field.min ?? undefined,
+      max: field.max ?? undefined,
+      step: field.step ?? 1,
+      value: value ?? 0,
+      oninput: () => {
+        const n = el.value === '' ? 0 : Number(el.value);
+        if (Number.isFinite(n)) onUpdate(n, { coalesceKey: field.coalesceKey || id });
+      },
+    });
+    return makeFieldWrap(field.label, el, { id, hint: field.hint });
+  }
+
+  if (field.type === 'url') {
+    const errEl = h('p', { class: 'field-error', hidden: true }, 'الرابط غير صالح. يُسمح فقط بـ https:, http:, mailto:, tel: أو مسار نسبي.');
+    const el = h('input', {
+      id,
+      type: 'text',
+      class: 'input ltr',
+      dir: 'ltr',
+      placeholder: field.placeholder || '',
+      value: value ?? '',
+      oninput: () => {
+        const v = el.value.trim();
+        if (!isSafeLinkUrl(v)) {
+          el.classList.add('is-invalid');
+          errEl.hidden = false;
+          return;
+        }
+        el.classList.remove('is-invalid');
+        errEl.hidden = true;
+        onUpdate(el.value, { coalesceKey: field.coalesceKey || id });
+      },
+    });
+    return makeFieldWrap(field.label, el, { id, hint: field.hint, errorEl: errEl });
+  }
+
+  if (field.type === 'select') {
+    const el = h('select', {
+      id,
+      class: 'select',
+      onchange: () => onUpdate(el.value),
+    },
+      field.options.map((opt) =>
+        h('option', { value: opt.value, selected: String(value) === String(opt.value) }, opt.label)
+      )
+    );
+    return makeFieldWrap(field.label, el, { id, hint: field.hint });
+  }
+
+  if (field.type === 'icon-service') {
+    const current = Number(value) || 1;
+    const grid = h('div', { class: 'icon-picker', role: 'radiogroup', 'aria-label': field.label },
+      SERVICE_ICONS.map((opt) =>
+        h('button', {
+          type: 'button',
+          role: 'radio',
+          'aria-checked': String(current === opt.value),
+          class: `icon-choice ${current === opt.value ? 'is-active' : ''}`,
+          title: opt.label,
+          'aria-label': opt.label,
+          onclick: () => onUpdate(opt.value, { rerender: true }),
+        },
+          svgIcon(opt.iconId, 'icon icon-preview'),
+          h('span', {}, String(opt.value))
+        )
+      )
+    );
+    return h('div', { class: 'field' },
+      h('span', { class: 'field-label' }, field.label),
+      grid
+    );
+  }
+
+  if (field.type === 'icon-social') {
+    const wrap = h('div', { class: 'social-select-row' },
+      h('span', { class: 'social-preview-badge', 'aria-hidden': 'true' }, svgIcon(`s-${value || 'link'}`)),
+      h('select', {
+        id,
+        class: 'select',
+        onchange: (e) => onUpdate(e.target.value, { rerender: true }),
+      },
+        SOCIAL_ICONS.map((opt) =>
+          h('option', { value: opt.value, selected: value === opt.value }, opt.label)
+        )
+      )
+    );
+    return makeFieldWrap(field.label, wrap, { id });
+  }
+
+  // Default: single-line text input
+  const el = h('input', {
+    id,
+    type: 'text',
+    class: `input ${field.dir === 'ltr' ? 'ltr' : ''}`,
+    dir: field.dir || 'rtl',
+    placeholder: field.placeholder || '',
+    value: value ?? '',
+    oninput: () => onUpdate(el.value, { coalesceKey: field.coalesceKey || id }),
+  });
+  return makeFieldWrap(field.label, el, { id, hint: field.hint });
+}
+
+function renderArrayField(field, items, getArray, ctx) {
+  const list = Array.isArray(items) ? items : [];
+  const groupKey = `${field.key}-${uid('arr')}`;
+
+  const rows = list.length === 0
+    ? h('p', { class: 'empty-inline' }, 'لا توجد عناصر بعد. اضغط على زر الإضافة بالأسفل.')
+    : list.map((item, idx) => {
+      const titlePreview = field.itemKind === 'object'
+        ? (item?.[field.titleKey] || `${field.itemLabel} #${idx + 1}`)
+        : `${field.itemLabel} #${idx + 1}`;
+
+      let body;
+      if (field.itemKind === 'string' || field.itemKind === 'string-line') {
+        const inputId = uid('str');
+        const isLine = field.itemKind === 'string-line';
+        const control = isLine
+          ? h('input', {
+            id: inputId,
+            type: 'text',
+            class: `input ${field.dir === 'ltr' ? 'ltr' : ''}`,
+            dir: field.dir || 'rtl',
+            placeholder: field.placeholder || '',
+            value: item ?? '',
+            oninput: () => ctx.commitChange((draft) => {
+              getArray(draft)[idx] = control.value;
+            }, { coalesceKey: `${field.key}.${idx}` }),
+          })
+          : h('textarea', {
+            id: inputId,
+            rows: 3,
+            class: `textarea ${field.dir === 'ltr' ? 'ltr' : ''}`,
+            dir: field.dir || 'rtl',
+            placeholder: field.placeholder || '',
+            value: item ?? '',
+            oninput: () => ctx.commitChange((draft) => {
+              getArray(draft)[idx] = control.value;
+            }, { coalesceKey: `${field.key}.${idx}` }),
+          });
+        body = h('div', { class: 'field' },
+          h('label', { class: 'sr-only', for: inputId }, `${field.itemLabel} ${idx + 1}`),
+          control
+        );
+      } else {
+        body = h('div', { class: 'array-item-fields' },
+          field.fields.map((sub) => {
+            if (sub.type === 'project-images') {
+              return renderProjectImagesField(
+                item.images || [],
+                sub.slug || 'project',
+                (draft) => {
+                  const arr = getArray(draft);
+                  if (!arr[idx].images) arr[idx].images = [];
+                  return arr[idx].images;
+                },
+                ctx
+              );
+            }
+            if (sub.type === 'video') {
+              return renderVideoSourceField({ item, itemIndex: idx, ctx });
+            }
+            if (sub.type === 'image') {
+              return renderImageControl({
+                value: item?.[sub.key] || '',
+                slug: sub.slug || 'media',
+                label: sub.label,
+                hint: sub.hint,
+                compact: true,
+                ctx,
+                onChange: (nextVal) => ctx.commitChange((draft) => {
+                  const arr = getArray(draft);
+                  if (arr[idx]) arr[idx][sub.key] = nextVal;
+                }, { rerender: true }),
+              });
+            }
+            return renderPrimitiveField(
+              { ...sub, coalesceKey: `${field.key}.${idx}.${sub.key}` },
+              item?.[sub.key],
+              (nextVal, opts = {}) => ctx.commitChange((draft) => {
+                const arr = getArray(draft);
+                if (arr[idx]) arr[idx][sub.key] = nextVal;
+              }, opts),
+              ctx
+            );
+          })
+        );
+      }
+
+      const card = h('div', { class: 'array-item', draggable: 'true', dataset: { index: idx } },
+        h('div', { class: 'array-item-head' },
+          h('div', { class: 'array-item-title' },
+            h('span', {
+              class: 'icon-btn array-handle',
+              title: 'اسحب لإعادة الترتيب',
+              'aria-hidden': 'true',
+            }, svgIcon('i-grip')),
+            h('span', { class: 'idx-pill' }, `#${idx + 1}`),
+            h('strong', { class: 'item-summary' }, String(titlePreview))
+          ),
+          h('div', { class: 'item-actions' },
+            h('button', {
+              type: 'button',
+              class: 'icon-btn',
+              disabled: idx === 0,
+              'aria-label': `تحريك ${field.itemLabel} لأعلى`,
+              title: 'تحريك لأعلى',
+              onclick: () => ctx.commitChange((draft) => moveItem(getArray(draft), idx, idx - 1), { rerender: true }),
+            }, svgIcon('i-up')),
+            h('button', {
+              type: 'button',
+              class: 'icon-btn',
+              disabled: idx === list.length - 1,
+              'aria-label': `تحريك ${field.itemLabel} لأسفل`,
+              title: 'تحريك لأسفل',
+              onclick: () => ctx.commitChange((draft) => moveItem(getArray(draft), idx, idx + 1), { rerender: true }),
+            }, svgIcon('i-down')),
+            h('button', {
+              type: 'button',
+              class: 'icon-btn is-danger',
+              'aria-label': `حذف ${field.itemLabel}`,
+              title: 'حذف',
+              onclick: () => {
+                const deleted = structuredClone(item);
+                const changeId = ctx.commitChange((draft) => {
+                  getArray(draft).splice(idx, 1);
+                }, { rerender: true });
+                ctx.toastDelete(`تم حذف ${field.itemLabel}.`, changeId, () => {
+                  ctx.commitChange((draft) => {
+                    const arr = getArray(draft);
+                    arr.splice(Math.min(idx, arr.length), 0, deleted);
+                  }, { rerender: true });
+                });
+              },
+            }, svgIcon('i-trash'))
+          )
+        ),
+        body
+      );
+
+      let pointerOnInput = false;
+      card.addEventListener('pointerdown', (e) => {
+        pointerOnInput = Boolean(e.target.closest('input, textarea, select'));
+      });
+      card.addEventListener('dragstart', (e) => {
+        if (pointerOnInput) { e.preventDefault(); return; }
+        activeDrag = { groupKey, index: idx };
+        card.classList.add('is-dragging');
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('application/x-portfolio-reorder', String(idx));
+      });
+      card.addEventListener('dragend', () => {
+        activeDrag = null;
+        card.classList.remove('is-dragging');
+      });
+      card.addEventListener('dragover', (e) => {
+        if (!activeDrag || activeDrag.groupKey !== groupKey) return;
+        e.preventDefault();
+        card.classList.add('drag-over');
+      });
+      card.addEventListener('dragleave', () => card.classList.remove('drag-over'));
+      card.addEventListener('drop', (e) => {
+        if (!activeDrag || activeDrag.groupKey !== groupKey) return;
+        e.preventDefault();
+        card.classList.remove('drag-over');
+        const from = activeDrag.index;
+        activeDrag = null;
+        if (from !== idx) {
+          ctx.commitChange((draft) => moveItem(getArray(draft), from, idx), { rerender: true });
+        }
+      });
+
+      return card;
+    });
+
+  const addBtn = h('button', {
+    type: 'button',
+    class: 'btn btn-soft btn-sm add-array-btn',
+    onclick: () => {
+      ctx.commitChange((draft) => {
+        const arr = getArray(draft);
+        arr.push(field.createItem());
+      }, { rerender: true });
+    },
+  }, svgIcon('i-plus'), field.addLabel || 'إضافة عنصر');
+
+  return h('div', { class: 'array-block' },
+    h('div', { class: 'array-head' },
+      h('h3', {}, field.label),
+      h('span', { class: 'count-badge' }, `${list.length}`)
+    ),
+    h('div', { class: 'array-list' }, rows),
+    addBtn
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Section entry point
+// ---------------------------------------------------------------------------
+
+export function renderSectionForm(section, ctx) {
+  if (section.kind === 'theme') return renderThemeSection(section, ctx);
+  if (section.kind === 'sections') return renderSectionsToggle(section, ctx);
+
+  const data = ctx.getDraft();
+  const container = h('div', { class: 'section-fields' });
+
+  for (const field of section.fields) {
+    if (field.type === 'array') {
+      const val = getAt(data, field.key);
+      container.append(
+        renderArrayField(
+          field,
+          val,
+          (draft) => {
+            if (field.key === 'ribbons') {
+              if (!Array.isArray(draft.ribbons)) draft.ribbons = [];
+              return draft.ribbons;
+            }
+            const parts = field.key.split('.');
+            if (!Array.isArray(draft[parts[0]][parts[1]])) draft[parts[0]][parts[1]] = [];
+            return draft[parts[0]][parts[1]];
+          },
+          ctx
+        )
+      );
+      continue;
+    }
+
+    if (field.type === 'image') {
+      const val = getAt(data, field.key) || '';
+      container.append(
+        renderImageControl({
+          value: val,
+          slug: field.slug || 'image',
+          label: field.label,
+          hint: field.hint,
+          ctx,
+          onChange: (nextVal) => ctx.commitChange((draft) => {
+            const parts = field.key.split('.');
+            draft[parts[0]][parts[1]] = nextVal;
+          }, { rerender: true }),
+        })
+      );
+      continue;
+    }
+
+    const val = getAt(data, field.key);
+    container.append(
+      renderPrimitiveField(
+        { ...field, coalesceKey: field.key },
+        val,
+        (nextVal, opts = {}) => ctx.commitChange((draft) => {
+          const parts = field.key.split('.');
+          if (parts.length === 2) draft[parts[0]][parts[1]] = nextVal;
+          else if (parts.length === 3) draft[parts[0]][parts[1]][parts[2]] = nextVal;
+        }, opts),
+        ctx
+      )
+    );
+  }
+
+  return container;
+}
