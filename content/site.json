@@ -53,6 +53,15 @@
     "clients": true,
     "contact": true
   },
+  "order": [
+    "about",
+    "ribbons",
+    "services",
+    "work",
+    "videos",
+    "clients",
+    "contact"
+  ],
   "light": {
     "about": false,
     "services": true,

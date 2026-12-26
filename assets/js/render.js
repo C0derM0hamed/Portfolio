@@ -54,7 +54,7 @@ function ring() {
   return box.firstChild;
 }
 
-function hero({ hero: c, brand, sections }) {
+function hero({ hero: c, brand, sections }, next) {
   return h('section', { class: 'hero', id: 'home', 'data-section': true },
     h('div', { class: 'hero-light', 'aria-hidden': 'true' }, h('div', { class: 'hero-glow' }), h('div', { class: 'hero-corner' }),
       h('div', { class: 'beams' }, BEAMS.map(([x, w, blur, o, t, fall, wait, lag = 0]) =>
@@ -74,7 +74,7 @@ function hero({ hero: c, brand, sections }) {
       h('div', { class: 'hero-actions' },
         sections.work && c.primaryBtn && h('div', { 'data-enter': 4 }, button(c.primaryBtn, '#work', { arrow: true })),
         sections.contact && c.secondaryBtn && h('div', { 'data-enter': 5 }, button(c.secondaryBtn, '#contact', { style: 'glass' }))))),
-    c.scroll && h('a', { class: 'scroll-cue', href: sections.about ? '#about' : '#contact', 'data-enter': 6 }, h('i'), c.scroll));
+    c.scroll && next && h('a', { class: 'scroll-cue', href: `#${next}`, 'data-enter': 6 }, h('i'), c.scroll));
 }
 
 function about({ about: c, brand, sections }) {
@@ -99,7 +99,7 @@ function about({ about: c, brand, sections }) {
 
 function ribbons({ ribbons: words }) {
   const line = hollow => words.map((w, i) => [h('span', { class: hollow && i % 2 === 0 ? 'hollow' : '' }, w), icon('i-star')]);
-  return h('section', { class: 'ribbons', 'aria-label': words.join('، ') },
+  return h('section', { class: 'ribbons', id: 'ribbons', 'aria-label': words.join('، ') },
     h('div', { class: 'ribbon ribbon-back', 'aria-hidden': 'true' }, h('div', { class: 'track', 'data-loop': 55 }, line(true))),
     h('div', { class: 'ribbon ribbon-front', 'aria-hidden': 'true' }, h('div', { class: 'track', 'data-loop': -70 }, line(false))));
 }
@@ -131,7 +131,11 @@ const contact = ({ contact: c }) => h('section', { class: 'contact', id: 'contac
   c.button.label && h('div', { 'data-reveal': 'scale', 'data-delay': 300 }, button(c.button.label, c.button.url, { class: 'contact-main', before: icon('i-send'), ...external(c.button.url) })),
   h('div', { class: 'socials', 'data-stagger': 90 }, c.socials.map(s => h('div', { 'data-reveal': 'up' }, button(s.label, s.url, { style: 'glass', before: icon(`s-${s.icon}`), ...external(s.url) }))))));
 
-const LINKS = ['home', 'about', 'services', 'work', 'videos', 'clients'];
+const BUILD = { about, ribbons, services, work, videos, clients, contact };
+const NOT_IN_MENU = ['ribbons', 'contact']; // contact has its own button
+
+/** Saved order first; unknown names are ignored and missing sections keep their default place at the end. */
+const sectionOrder = order => [...new Set([...(Array.isArray(order) ? order : []), ...Object.keys(BUILD)])].filter(id => Object.hasOwn(BUILD, id));
 
 export function render(content) {
   // a section with nothing in it would only show a bare title
@@ -143,7 +147,8 @@ export function render(content) {
   if (!content.ribbons.length) sections.ribbons = false;
   const site = { ...content, sections };
   const { nav, brand, meta, footer } = site;
-  const links = LINKS.filter(id => sections[id] && nav[id]);
+  const order = sectionOrder(content.order).filter(id => sections[id]);
+  const links = ['home', ...order.filter(id => !NOT_IN_MENU.includes(id))].filter(id => sections[id] && nav[id]);
 
   applyTheme(content.theme);
   applyFonts(content.design);
@@ -161,8 +166,8 @@ export function render(content) {
     h('div', { class: 'drawer', id: 'drawer' },
       links.map((id, i) => h('a', { href: `#${id}`, 'data-link': id, vars: { '--i': i } }, h('small', {}, two(i + 1)), nav[id])),
       sections.contact && button(nav.cta, '#contact', { arrow: true })),
-    h('main', {}, hero(site), ...Object.entries({ about, ribbons, services, work, videos, clients, contact }).filter(([id]) => sections[id]).map(([id, build]) => {
-      const el = build(site);
+    h('main', {}, hero(site, order[0]), ...order.map(id => {
+      const el = BUILD[id](site);
       if (content.light?.[id]) el.classList.add('light');
       return el;
     })),

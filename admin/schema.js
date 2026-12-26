@@ -203,6 +203,22 @@ export const VIDEO_RATIOS = [
   { value: '4:5', label: '4:5 (عمودي سوشيال)' },
 ];
 
+export const SECTION_NAMES = {
+  about: 'من أنا (About)',
+  ribbons: 'الشريط المتحرك (Ribbons)',
+  services: 'الخدمات (Services)',
+  work: 'الأعمال (Work)',
+  videos: 'الفيديوهات (Videos)',
+  clients: 'آراء العملاء (Clients)',
+  contact: 'التواصل (Contact)',
+};
+
+/** Same rule as the site: saved order first, unknown names dropped, missing sections appended. */
+export function sectionOrder(order) {
+  const saved = Array.isArray(order) ? order : [];
+  return [...new Set([...saved, ...Object.keys(SECTION_NAMES)])].filter((id) => Object.hasOwn(SECTION_NAMES, id));
+}
+
 export const SECTIONS = [
   {
     id: 'brand',
@@ -516,8 +532,8 @@ export const SECTIONS = [
   },
   {
     id: 'sections',
-    title: 'إظهار/إخفاء الأقسام',
-    description: 'التحكم في ظهور أقسام الموقع، واختيار الأقسام ذات الخلفية الفاتحة.',
+    title: 'ترتيب وإظهار الأقسام',
+    description: 'ترتيب أقسام الموقع وظهورها، واختيار الأقسام ذات الخلفية الفاتحة.',
     kind: 'sections',
     fields: [
       { key: 'sections.about', label: 'قسم من أنا (About)', type: 'boolean' },
@@ -673,7 +689,7 @@ export function validateSiteShape(data) {
     for (const k of ['home', 'about', 'services', 'work', 'videos', 'clients', 'cta']) reqStr(nav, k, `nav.${k}`);
   }
 
-  const sections = reqObj('sections', 'إظهار/إخفاء الأقسام');
+  const sections = reqObj('sections', 'ترتيب وإظهار الأقسام');
   if (sections) {
     for (const k of ['about', 'ribbons', 'services', 'work', 'videos', 'clients', 'contact']) {
       if (typeof sections[k] !== 'boolean') errors.push(`sections.${k} يجب أن يكون قيمة منطقية (true/false).`);
@@ -688,6 +704,9 @@ export function validateSiteShape(data) {
   for (const [path, type] of OPTIONAL_FIELDS) {
     const v = getAt(data, path);
     if (v !== undefined && (typeof v !== type || (type === 'number' && !Number.isFinite(v)))) errors.push(`الحقل ${path} غير صالح.`);
+  }
+  if (data?.order !== undefined && (!Array.isArray(data.order) || data.order.some((id) => !Object.hasOwn(SECTION_NAMES, id)))) {
+    errors.push('order يجب أن تكون قائمة بأسماء أقسام معروفة.');
   }
   if (data?.meta?.favicon !== undefined) checkMedia(data.meta.favicon, 'meta.favicon');
 

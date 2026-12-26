@@ -7,6 +7,8 @@ import {
   SERVICE_ICONS,
   SOCIAL_ICONS,
   VIDEO_RATIOS,
+  SECTION_NAMES,
+  sectionOrder,
   getAt,
   setAt,
   isSafeLinkUrl,
@@ -221,6 +223,61 @@ function renderThemeSection(section, ctx) {
 // Sections toggle view
 // ---------------------------------------------------------------------------
 
+function renderSectionOrder(ctx) {
+  const data = ctx.getDraft();
+  const order = sectionOrder(data.order);
+  const groupKey = 'section-order';
+  const move = (from, to) => ctx.commitChange((draft) => {
+    const next = sectionOrder(draft.order);
+    moveItem(next, from, to);
+    draft.order = next;
+  }, { rerender: true });
+  const arrow = (id, idx, to, icon, label) => h('button', {
+    type: 'button',
+    class: 'icon-btn',
+    disabled: to < 0 || to >= order.length,
+    'aria-label': `${label}: ${SECTION_NAMES[id]}`,
+    title: label,
+    onclick: () => move(idx, to),
+  }, svgIcon(icon));
+
+  return h('div', { class: 'toggles-list order-list' }, order.map((id, idx) => {
+    const row = h('div', { class: 'toggle-row order-row', draggable: 'true', dataset: { section: id } },
+      h('span', { class: 'order-name' },
+        svgIcon('i-grip'),
+        h('b', {}, String(idx + 1)),
+        h('span', { class: 'toggle-text' }, SECTION_NAMES[id]),
+        data.sections?.[id] === false && h('small', {}, 'مخفي')
+      ),
+      h('span', { class: 'order-btns' },
+        arrow(id, idx, idx - 1, 'i-up', 'تحريك لأعلى'),
+        arrow(id, idx, idx + 1, 'i-down', 'تحريك لأسفل')
+      )
+    );
+    row.addEventListener('dragstart', (e) => {
+      activeDrag = { groupKey, index: idx };
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', id);
+    });
+    row.addEventListener('dragend', () => { activeDrag = null; });
+    row.addEventListener('dragover', (e) => {
+      if (activeDrag?.groupKey !== groupKey) return;
+      e.preventDefault();
+      row.classList.add('drag-over');
+    });
+    row.addEventListener('dragleave', () => row.classList.remove('drag-over'));
+    row.addEventListener('drop', (e) => {
+      if (activeDrag?.groupKey !== groupKey) return;
+      e.preventDefault();
+      row.classList.remove('drag-over');
+      const from = activeDrag.index;
+      activeDrag = null;
+      if (from !== idx) move(from, idx);
+    });
+    return row;
+  }));
+}
+
 function renderSectionsToggle(section, ctx) {
   const data = ctx.getDraft();
   const list = h('div', { class: 'toggles-list' },
@@ -245,9 +302,13 @@ function renderSectionsToggle(section, ctx) {
     })
   );
   return h('div', { class: 'panel-block' },
+    h('h3', { class: 'order-title' }, 'ترتيب الأقسام'),
+    h('p', { class: 'order-hint' }, 'اسحب القسم أو استخدم الأسهم. القائمة العلوية تتبع نفس الترتيب.'),
+    renderSectionOrder(ctx),
+    h('h3', { class: 'order-title' }, 'الإظهار والخلفية'),
     list,
     h('p', { class: 'notice-box' },
-      'ملاحظة: الواجهة الرئيسية (Home) ظاهرة دائمًا. كما تُخفى الأقسام التي لا تحتوي على عناصر (مثل الخدمات أو الأعمال أو الفيديوهات الفارغة) تلقائيًا حتى تضاف إليها عناصر.'
+      'ملاحظة: الواجهة الرئيسية (Home) ظاهرة دائمًا في أول الموقع. كما تُخفى الأقسام التي لا تحتوي على عناصر (مثل الخدمات أو الأعمال أو الفيديوهات الفارغة) تلقائيًا حتى تضاف إليها عناصر.'
     )
   );
 }

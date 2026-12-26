@@ -669,6 +669,15 @@ h1, h2, h3, p, ul, ol { margin: 0; }
   border: 1px solid var(--border);
   cursor: pointer;
 }
+.order-row { cursor: grab; }
+.order-row.drag-over { border-color: var(--primary); }
+.order-name { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.order-name b { color: var(--primary); min-width: 1ch; }
+.order-name small { color: var(--warn); font-size: 12px; }
+.order-btns { display: flex; gap: 6px; flex: none; }
+.order-title { margin: 0 0 6px; font-size: 15px; }
+.order-list + .order-title { margin: 22px 0 10px; }
+.order-hint { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
 .toggle-row:hover { border-color: var(--border-strong); }
 .toggle-text { font-weight: 700; font-size: 14px; }
 
