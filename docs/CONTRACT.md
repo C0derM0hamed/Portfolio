@@ -26,15 +26,16 @@ Returns an object URL of a horizontal PNG/WebP sprite, `frames` cells wide. A ce
 
 ## Store – `admin/store.js` (ES module)
 ```js
-export async function detectMode()            // 'local' | 'github'  (GET ../api/ping -> {ok:true,mode:'local'})
+export async function detectMode()            // 'local' | 'cloud' | 'github'  (GET ../api/ping -> {ok:true,mode})
 export function createLocalStore()            // Store
+export function createCloudStore()            // Store + isLoggedIn(), login({email,password,remember}), logout()
 export function createGitHubStore({owner, repo, branch, token}) // Store
 export function guessRepo(location)           // {owner, repo, branch:'main'}; from *.github.io URL, else C0derM0hamed/Portfolio
 // Store:
 //   async verify() -> {ok:true,label} ; throws StoreError
 //   async load()   -> {content, revision}
 //   async save({content, files:[{path, blob}], deletes:[path], revision, message, onProgress(0..1)}) -> {revision, url?}
-export class StoreError extends Error { code } // 'auth' | 'not_found' | 'permission' | 'conflict' | 'network' | 'too_large' | 'invalid'
+export class StoreError extends Error { code } // 'auth' | 'not_found' | 'permission' | 'conflict' | 'network' | 'too_large' | 'invalid' | 'rate_limited'
 ```
 Only `content/site.json` and `uploads/<safe-name>` can be written or deleted. A stale `revision` throws `conflict` rather than overwriting.
 

@@ -1,6 +1,7 @@
 // Persistence layer for the dashboard. Browser ES module, no dependencies.
-// Two back-ends share one interface (see docs/CONTRACT.md):
+// Three back-ends share one interface (see docs/CONTRACT.md):
 //   createLocalStore()  – talks to server.mjs (../api/*)
+//   createCloudStore()  – talks to cloudflare/worker.js (../api/*) after an email/password login
 //   createGitHubStore() – talks to the GitHub REST API and commits atomically
 // Node can import this file too (server.mjs reuses the path validation).
 
@@ -13,7 +14,7 @@ const GITHUB_API_VERSION = '2022-11-28';
 const DEFAULT_REPO = { owner: 'C0derM0hamed', repo: 'Portfolio' };
 const UPLOAD_NAME_RE = /^[a-z0-9][a-z0-9._-]{0,120}$/;
 const ADMIN_HEADER = 'X-Portfolio-Admin';
-const ERROR_CODES = new Set(['auth', 'not_found', 'permission', 'conflict', 'network', 'too_large', 'invalid']);
+const ERROR_CODES = new Set(['auth', 'not_found', 'permission', 'conflict', 'network', 'too_large', 'invalid', 'rate_limited']);
 
 const DEFAULT_MESSAGES = {
   auth: 'Authentication failed.',
@@ -23,6 +24,7 @@ const DEFAULT_MESSAGES = {
   network: 'Network error. Check your connection and try again.',
   too_large: 'File is too large (maximum 100 MB).',
   invalid: 'Invalid request.',
+  rate_limited: 'Too many attempts. Try again later.',
 };
 
 export class StoreError extends Error {
@@ -205,7 +207,7 @@ export async function detectMode({ fetch: fetchImpl, baseUrl, timeoutMs = 3000 }
     });
     if (!res.ok) return 'github';
     const data = await res.json();
-    return data && data.ok === true && data.mode === 'local' ? 'local' : 'github';
+    return data && data.ok === true && ['local', 'cloud'].includes(data.mode) ? data.mode : 'github';
   } catch {
     return 'github';
   } finally {
@@ -223,7 +225,35 @@ export async function detectMode({ fetch: fetchImpl, baseUrl, timeoutMs = 3000 }
 // POST save  {content, revision, files:[{path,id}], deletes, message} -> {revision}
 // Every request carries X-Portfolio-Admin: 1; the browser adds Origin to writes.
 
-export function createLocalStore({ fetch: fetchImpl, baseUrl } = {}) {
+export function createLocalStore(options = {}) {
+  return createServerStore({ ...options, kind: 'local' });
+}
+
+// ---------------------------------------------------------------------------
+// Cloudflare store (cloudflare/worker.js)
+// ---------------------------------------------------------------------------
+// Same API as the local server, except:
+// GET  ping                    -> {ok:true, mode:'cloud', loggedIn}
+// POST login {email, key, remember} sets an HttpOnly session cookie; POST logout clears it
+// POST upload?path=..&size=..  -> {id, chunk}, then PUT upload?id=..&part=n for every chunk
+
+export function createCloudStore(options = {}) {
+  return createServerStore({ ...options, kind: 'cloud' });
+}
+
+/** Slow hash computed in the browser: the password itself is never sent or stored. */
+export async function deriveLoginKey(email, password) {
+  const text = new TextEncoder();
+  const base = await crypto.subtle.importKey('raw', text.encode(String(password).normalize('NFC')), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({
+    name: 'PBKDF2', hash: 'SHA-256', iterations: 600000,
+    salt: text.encode(`portfolio-admin:v1:${String(email).trim().toLowerCase()}`),
+  }, base, 256);
+  return [...new Uint8Array(bits)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function createServerStore({ kind, fetch: fetchImpl, baseUrl } = {}) {
+  const serverName = kind === 'cloud' ? 'server' : 'local server';
   const f = fetchImpl || defaultFetch();
   const useXhr = !fetchImpl && typeof XMLHttpRequest !== 'undefined';
   const base = apiBase(baseUrl);
@@ -233,9 +263,9 @@ export function createLocalStore({ fetch: fetchImpl, baseUrl } = {}) {
     let data = null;
     try { data = await res.json(); } catch { /* not JSON */ }
     const serverCode = data && typeof data.error === 'string' && ERROR_CODES.has(data.error) ? data.error : null;
-    const byStatus = { 400: 'invalid', 401: 'auth', 403: 'permission', 404: 'not_found', 409: 'conflict', 413: 'too_large' };
+    const byStatus = { 400: 'invalid', 401: 'auth', 403: 'permission', 404: 'not_found', 409: 'conflict', 413: 'too_large', 429: 'rate_limited' };
     const code = serverCode || byStatus[res.status] || 'network';
-    const message = (data && typeof data.message === 'string' && data.message) || `Local server error (HTTP ${res.status}).`;
+    const message = (data && typeof data.message === 'string' && data.message) || `The ${serverName} returned an error (HTTP ${res.status}).`;
     return new StoreError(code, message, { status: res.status });
   }
 
@@ -247,20 +277,20 @@ export function createLocalStore({ fetch: fetchImpl, baseUrl } = {}) {
         headers: { Accept: 'application/json', [ADMIN_HEADER]: '1', ...headers },
       });
     } catch {
-      throw new StoreError('network', 'Cannot reach the local server. Is `npm run dev` still running?');
+      throw new StoreError('network', kind === 'cloud' ? 'Cannot reach the server.' : 'Cannot reach the local server. Is `npm run dev` still running?');
     }
     if (!res.ok) throw await errorFrom(res);
-    try { return await res.json(); } catch { throw new StoreError('network', 'Unexpected response from the local server.'); }
+    try { return await res.json(); } catch { throw new StoreError('network', `Unexpected response from the ${serverName}.`); }
   }
 
-  function uploadXhr(path, blob, onBytes) {
+  function uploadXhr(query, blob, onBytes) {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
-      xhr.open('PUT', url(`upload?path=${encodeURIComponent(path)}`));
+      xhr.open('PUT', url(`upload?${query}`));
       xhr.setRequestHeader(ADMIN_HEADER, '1');
       xhr.setRequestHeader('Content-Type', 'application/octet-stream');
       xhr.upload.onprogress = (e) => onBytes(e.loaded);
-      xhr.onerror = () => reject(new StoreError('network', 'Upload to the local server failed.'));
+      xhr.onerror = () => reject(new StoreError('network', `Upload to the ${serverName} failed.`));
       xhr.onload = () => {
         let data = null;
         try { data = JSON.parse(xhr.responseText); } catch { /* ignore */ }
@@ -272,25 +302,57 @@ export function createLocalStore({ fetch: fetchImpl, baseUrl } = {}) {
     });
   }
 
-  async function upload(path, blob, onBytes) {
-    if (useXhr) return uploadXhr(path, blob, onBytes);
-    const data = await request(`upload?path=${encodeURIComponent(path)}`, {
+  async function put(query, blob, onBytes) {
+    if (useXhr) return uploadXhr(query, blob, onBytes);
+    const data = await request(`upload?${query}`, {
       method: 'PUT', body: blob, headers: { 'Content-Type': 'application/octet-stream' },
     });
     onBytes(blob.size);
     return data;
   }
 
+  async function upload(path, blob, onBytes) {
+    const query = `path=${encodeURIComponent(path)}`;
+    if (kind === 'local') return put(query, blob, onBytes);
+    const { id, chunk } = await request(`upload?${query}&size=${blob.size}`, { method: 'POST' });
+    try {
+      for (let n = 0; n * chunk < blob.size; n++) {
+        const part = blob.slice(n * chunk, (n + 1) * chunk);
+        const send = () => put(`id=${id}&part=${n}`, part, (loaded) => onBytes(n * chunk + Math.min(loaded, part.size)));
+        await send().catch((err) => { // one retry: phones drop connections
+          if (err.code !== 'network') throw err;
+          return send();
+        });
+      }
+    } catch (err) {
+      await request(`upload?id=${id}`, { method: 'DELETE' }).catch(() => {});
+      throw err;
+    }
+    return { id };
+  }
+
   return {
-    kind: 'local',
+    kind,
+    ...(kind === 'cloud' && {
+      async isLoggedIn() { return (await request('ping')).loggedIn === true; },
+      async login({ email, password, remember }) {
+        const key = await deriveLoginKey(email, password);
+        await request('login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, key, remember: Boolean(remember) }),
+        });
+      },
+      async logout() { await request('logout', { method: 'POST' }); },
+    }),
     async verify() {
       const data = await request('ping');
-      if (!data || data.ok !== true || data.mode !== 'local') throw new StoreError('not_found', 'Local editing server not found.');
-      return { ok: true, label: 'Local server' };
+      if (!data || data.ok !== true || data.mode !== kind) throw new StoreError('not_found', 'Editing server not found.');
+      return { ok: true, label: kind === 'cloud' ? 'Cloudflare' : 'Local server' };
     },
     async load() {
       const data = await request('content');
-      if (!data || typeof data.revision !== 'string' || !data.content) throw new StoreError('invalid', 'Unexpected response from the local server.');
+      if (!data || typeof data.revision !== 'string' || !data.content) throw new StoreError('invalid', `Unexpected response from the ${serverName}.`);
       return { content: data.content, revision: data.revision };
     },
     async save({ content, files = [], deletes = [], revision, message, onProgress } = {}) {
@@ -306,7 +368,7 @@ export function createLocalStore({ fetch: fetchImpl, baseUrl } = {}) {
       try {
         for (const w of uploads) {
           const r = await upload(w.path, w.blob, (loaded) => progress((done + Math.min(loaded, w.blob.size)) / total));
-          if (!r || typeof r.id !== 'string') throw new StoreError('network', 'Unexpected response from the local server.');
+          if (!r || typeof r.id !== 'string') throw new StoreError('network', `Unexpected response from the ${serverName}.`);
           staged.push({ path: w.path, id: r.id });
           done += w.blob.size;
           progress(done / total);

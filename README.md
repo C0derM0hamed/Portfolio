@@ -13,6 +13,21 @@ npm run dev
 - الموقع: http://localhost:5173/
 - لوحة التحكم: http://localhost:5173/admin/ (الحفظ هنا يعدّل الملفات على جهازك مباشرة، وبعدها ارفع التعديلات بـ git)
 
+## النشر على Cloudflare (الموقع الأساسي)
+
+- الموقع: https://adeeb-abdallah.pages.dev/
+- لوحة التحكم: https://adeeb-abdallah.pages.dev/admin/ (بالبريد الإلكتروني وكلمة المرور)
+
+الحفظ من هذه اللوحة يظهر على الموقع فورًا ويُخزَّن على Cloudflare (المحتوى في D1 والملفات في KV)، ولا يغيّر ملفات الـ repo ولا نسخة GitHub Pages.
+
+- نشر تعديل في الكود: `npm run deploy` (لا يمسح المحتوى المحفوظ من اللوحة).
+- تغيير بيانات الدخول: ضع البريد وكلمة المرور في ملفين مؤقتين خارج المشروع، ثم أعد النشر بعدها:
+
+```bash
+node scripts/set-login.mjs email.txt password.txt | npx wrangler@4 pages secret bulk --project-name adeeb-abdallah
+npm run deploy
+```
+
 ## النشر على GitHub Pages
 
 1. من الـ repo: **Settings ← Pages ← Deploy from a branch**، واختر `main` و`/ (root)`.
@@ -30,6 +45,7 @@ npm run dev
 | `assets/sample/` | أعمال وصور مؤقتة، استبدلها بأعمالك |
 | `assets/js/`، `assets/css/` | الموقع والأنيميشن |
 | `admin/` | لوحة التحكم |
+| `cloudflare/` | سيرفر لوحة التحكم على Cloudflare |
 | `docs/CONTRACT.md` | تفاصيل تقنية |
 
 الاختبارات: `npm test`

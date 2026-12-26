@@ -3,6 +3,7 @@ import { $, h, svgIcon, uid } from './dom.js';
 import {
   detectMode,
   createLocalStore,
+  createCloudStore,
   createGitHubStore,
   guessRepo,
   StoreError,
@@ -19,6 +20,7 @@ import { renderSectionForm } from './fields.js';
 const PREFS_KEY = 'portfolio_admin_repo_prefs_v1';
 const LOCAL_CREDS_KEY = 'portfolio_admin_github_v1';
 const SESSION_CREDS_KEY = 'portfolio_admin_github_session_v1';
+const EMAIL_KEY = 'portfolio_admin_email_v1';
 const MAX_UNDO = 100;
 
 const ERROR_MESSAGES = {
@@ -29,6 +31,14 @@ const ERROR_MESSAGES = {
   network: 'تعذّر الاتصال بالخادم أو بـ GitHub. تحقّق من الاتصال بالإنترنت وحاول مرة أخرى.',
   too_large: 'حجم أحد الملفات يتجاوز الحد الأقصى المسموح به (100 ميجابايت).',
   invalid: 'البيانات أو مسار أحد الملفات غير صالح. راجع المدخلات وحاول مجددًا.',
+  rate_limited: 'محاولات كثيرة خاطئة. انتظر 15 دقيقة ثم حاول مرة أخرى.',
+};
+
+const CLOUD_ERROR_MESSAGES = {
+  auth: 'البريد الإلكتروني أو كلمة المرور غير صحيحة.',
+  network: 'تعذّر الاتصال بالخادم. تحقّق من الاتصال بالإنترنت وحاول مرة أخرى.',
+  not_found: 'تعذّر العثور على محتوى الموقع.',
+  permission: 'رفض الخادم الطلب. حدّث الصفحة وحاول مرة أخرى.',
 };
 
 const appRoot = $('#app');
@@ -36,7 +46,7 @@ const toastsRoot = $('#toasts');
 const modalRoot = $('#modal-root');
 
 const state = {
-  mode: 'local', // 'local' | 'github'
+  mode: 'local', // 'local' | 'cloud' | 'github'
   store: null,
   connectionLabel: '',
   revision: '',
@@ -403,6 +413,7 @@ window.addEventListener('message', (event) => {
 // ---------------------------------------------------------------------------
 
 function mapStoreError(err) {
+  if (state.mode === 'cloud' && err && CLOUD_ERROR_MESSAGES[err.code]) return CLOUD_ERROR_MESSAGES[err.code];
   if (err && err.code && ERROR_MESSAGES[err.code]) return ERROR_MESSAGES[err.code];
   if (err instanceof StoreError && ERROR_MESSAGES[err.code]) return ERROR_MESSAGES[err.code];
   return 'حدث خطأ غير متوقع أثناء العملية. حاول مرة أخرى.';
@@ -588,6 +599,8 @@ async function handleSave() {
         kind: 'ok',
         duration: 7500,
       });
+    } else if (state.mode === 'cloud') {
+      toast('تم الحفظ، والتعديلات ظهرت على الموقع الآن.', { kind: 'ok' });
     } else {
       toast('تم حفظ التعديلات على الخادم المحلي بنجاح.', { kind: 'ok' });
     }
@@ -605,6 +618,8 @@ async function handleSave() {
           { label: 'تحميل أحدث نسخة', variant: 'btn-primary', onClick: reloadLatestFromStore },
         ],
       });
+    } else if (state.mode === 'cloud' && err?.code === 'auth') {
+      openReloginModal();
     } else {
       toast(mapStoreError(err), { kind: 'error', duration: 6500 });
     }
@@ -646,8 +661,18 @@ function handleDiscard() {
 }
 
 function handleLogout() {
-  const performLogout = () => {
-    clearStoredToken();
+  const cloud = state.mode === 'cloud';
+  const performLogout = async () => {
+    if (cloud) {
+      try {
+        await state.store.logout();
+      } catch (err) {
+        toast(mapStoreError(err), { kind: 'error' }); // still signed in: say so instead of pretending
+        return;
+      }
+    } else {
+      clearStoredToken();
+    }
     revokeAllSessionUrls();
     state.store = null;
     state.draft = null;
@@ -658,8 +683,9 @@ function handleLogout() {
     state.videoNotices.clear();
     state.previewReady = false;
     state.previewResizeObserver?.disconnect();
-    renderConnectScreen();
-    toast('تم تسجيل الخروج ومسح رمز الوصول.');
+    if (cloud) renderLoginScreen();
+    else renderConnectScreen();
+    toast(cloud ? 'تم تسجيل الخروج.' : 'تم تسجيل الخروج ومسح رمز الوصول.');
   };
 
   if (isDirty()) {
@@ -668,7 +694,7 @@ function handleLogout() {
       bodyNodes: [h('p', {}, 'لديك تغييرات غير محفوظة سيتم فقدانها عند تسجيل الخروج.')],
       actions: [
         { label: 'البقاء', variant: 'btn-ghost' },
-        { label: 'تسجيل الخروج ومسح الرمز', variant: 'btn-primary', onClick: performLogout },
+        { label: cloud ? 'تسجيل الخروج' : 'تسجيل الخروج ومسح الرمز', variant: 'btn-primary', onClick: performLogout },
       ],
     });
   } else {
@@ -690,6 +716,104 @@ function renderStatusScreen(message, { error = false, retryFn = null } = {}) {
       )
     )
   );
+}
+
+/** Email/password form (Cloudflare). `onSuccess` runs once the session cookie is set. */
+function loginForm(store, onSuccess) {
+  const emailId = uid('login-email');
+  const passwordId = uid('login-password');
+  const rememberId = uid('login-remember');
+  let savedEmail = '';
+  try { savedEmail = localStorage.getItem(EMAIL_KEY) || ''; } catch { /* ignore */ }
+
+  const emailInput = h('input', {
+    id: emailId, type: 'email', name: 'email', class: 'input ltr', dir: 'ltr', required: true, autocomplete: 'username', value: savedEmail,
+  });
+  const passwordInput = h('input', {
+    id: passwordId, type: 'password', name: 'password', class: 'input ltr', dir: 'ltr', required: true, autocomplete: 'current-password',
+  });
+  const rememberInput = h('input', { id: rememberId, type: 'checkbox', checked: true });
+  const toggleBtn = h('button', {
+    type: 'button',
+    class: 'btn btn-ghost btn-sm',
+    'aria-label': 'إظهار أو إخفاء كلمة المرور',
+    onclick: () => {
+      const shown = passwordInput.type === 'text';
+      passwordInput.type = shown ? 'password' : 'text';
+      toggleBtn.textContent = shown ? 'إظهار' : 'إخفاء';
+    },
+  }, 'إظهار');
+  const errorBox = h('p', { class: 'field-error', role: 'alert', hidden: true });
+  const submitBtn = h('button', { type: 'submit', class: 'btn btn-primary' }, 'تسجيل الدخول');
+
+  return h('form', {
+    class: 'connect-form',
+    onsubmit: async (e) => {
+      e.preventDefault();
+      errorBox.hidden = true;
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'جاري الدخول...';
+      try {
+        const email = emailInput.value.trim();
+        await store.login({ email, password: passwordInput.value, remember: rememberInput.checked });
+        try {
+          if (rememberInput.checked) localStorage.setItem(EMAIL_KEY, email);
+          else localStorage.removeItem(EMAIL_KEY);
+        } catch { /* ignore */ }
+        await onSuccess();
+      } catch (err) {
+        errorBox.textContent = mapStoreError(err);
+        errorBox.hidden = false;
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'تسجيل الدخول';
+      }
+    },
+  },
+    h('div', { class: 'field' }, h('label', { class: 'field-label', for: emailId }, 'البريد الإلكتروني'), emailInput),
+    h('div', { class: 'field' },
+      h('label', { class: 'field-label', for: passwordId }, 'كلمة المرور'),
+      h('div', { class: 'token-row' }, passwordInput, toggleBtn)
+    ),
+    h('label', { class: 'check-row', for: rememberId }, rememberInput, h('span', {}, 'تذكّرني على هذا الجهاز')),
+    errorBox,
+    submitBtn
+  );
+}
+
+function renderLoginScreen() {
+  const store = createCloudStore();
+  appRoot.replaceChildren(
+    h('main', { class: 'center-screen' },
+      h('section', { class: 'connect-card', 'aria-label': 'تسجيل الدخول' },
+        h('div', { class: 'connect-head' },
+          h('h1', {}, 'لوحة تحكم البورتفوليو'),
+          h('p', {}, 'سجّل الدخول لتعديل محتوى الموقع.')
+        ),
+        loginForm(store, () => openCloudDashboard(store))
+      )
+    )
+  );
+}
+
+/** The session ended while editing: sign in again without losing the draft. */
+function openReloginModal() {
+  openModal({
+    title: 'انتهت الجلسة',
+    bodyNodes: [
+      h('p', {}, 'سجّل الدخول مرة أخرى لإكمال الحفظ. تعديلاتك ما زالت موجودة.'),
+      loginForm(state.store, () => {
+        closeModal();
+        handleSave();
+      }),
+    ],
+    actions: [{ label: 'إغلاق', variant: 'btn-ghost' }],
+  });
+}
+
+async function openCloudDashboard(store) {
+  const loaded = await store.load();
+  enterDashboard({ store, label: 'متصل', content: loaded.content, revision: loaded.revision });
 }
 
 function renderConnectScreen(initialError = '') {
@@ -947,7 +1071,7 @@ function renderDashboard() {
         h('button', { type: 'button', class: 'btn btn-ghost btn-xs', onclick: () => importInput.click() }, svgIcon('i-import'), 'استيراد JSON')
       ),
       importInput,
-      state.mode === 'github' && h('button', {
+      state.mode !== 'local' && h('button', {
         type: 'button',
         class: 'btn btn-ghost btn-xs is-danger',
         onclick: handleLogout,
@@ -1109,7 +1233,9 @@ window.addEventListener('beforeunload', (e) => {
 
 async function boot() {
   renderStatusScreen('جاري تهيئة لوحة التحكم...');
-  state.mode = await detectMode();
+  // The Cloudflare build says so in the page, so a failed ping cannot show the GitHub form there.
+  const backend = document.querySelector('meta[name="portfolio-backend"]')?.content;
+  state.mode = backend === 'cloud' ? 'cloud' : await detectMode();
 
   if (state.mode === 'local') {
     const localStore = createLocalStore();
@@ -1122,6 +1248,17 @@ async function boot() {
         content: loaded.content,
         revision: loaded.revision,
       });
+    } catch (err) {
+      renderStatusScreen(mapStoreError(err), { error: true, retryFn: boot });
+    }
+    return;
+  }
+
+  if (state.mode === 'cloud') {
+    const store = createCloudStore();
+    try {
+      if (await store.isLoggedIn()) await openCloudDashboard(store);
+      else renderLoginScreen();
     } catch (err) {
       renderStatusScreen(mapStoreError(err), { error: true, retryFn: boot });
     }
