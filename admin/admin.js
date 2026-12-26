@@ -718,7 +718,7 @@ function renderStatusScreen(message, { error = false, retryFn = null } = {}) {
   );
 }
 
-/** Email/password form (Cloudflare). `onSuccess` runs once the session cookie is set. */
+/** Email/password form (online back-ends). `onSuccess` runs once the session cookie is set. */
 function loginForm(store, onSuccess) {
   const emailId = uid('login-email');
   const passwordId = uid('login-password');
@@ -1233,7 +1233,7 @@ window.addEventListener('beforeunload', (e) => {
 
 async function boot() {
   renderStatusScreen('جاري تهيئة لوحة التحكم...');
-  // The Cloudflare build says so in the page, so a failed ping cannot show the GitHub form there.
+  // The online builds say so in the page, so a failed ping cannot show the GitHub form there.
   const backend = document.querySelector('meta[name="portfolio-backend"]')?.content;
   state.mode = backend === 'cloud' ? 'cloud' : await detectMode();
 

@@ -1,7 +1,7 @@
 // Persistence layer for the dashboard. Browser ES module, no dependencies.
 // Three back-ends share one interface (see docs/CONTRACT.md):
 //   createLocalStore()  – talks to server.mjs (../api/*)
-//   createCloudStore()  – talks to cloudflare/worker.js (../api/*) after an email/password login
+//   createCloudStore()  – talks to cloudflare/worker.js or php/api.php (../api/*) after an email/password login
 //   createGitHubStore() – talks to the GitHub REST API and commits atomically
 // Node can import this file too (server.mjs reuses the path validation).
 
@@ -230,7 +230,7 @@ export function createLocalStore(options = {}) {
 }
 
 // ---------------------------------------------------------------------------
-// Cloudflare store (cloudflare/worker.js)
+// Online store (cloudflare/worker.js or php/api.php)
 // ---------------------------------------------------------------------------
 // Same API as the local server, except:
 // GET  ping                    -> {ok:true, mode:'cloud', loggedIn}
@@ -348,7 +348,7 @@ function createServerStore({ kind, fetch: fetchImpl, baseUrl } = {}) {
     async verify() {
       const data = await request('ping');
       if (!data || data.ok !== true || data.mode !== kind) throw new StoreError('not_found', 'Editing server not found.');
-      return { ok: true, label: kind === 'cloud' ? 'Cloudflare' : 'Local server' };
+      return { ok: true, label: kind === 'cloud' ? 'Online' : 'Local server' };
     },
     async load() {
       const data = await request('content');

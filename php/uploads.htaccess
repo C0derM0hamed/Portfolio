@@ -1,0 +1,10 @@
+# Uploaded files are only ever sent as they are, never run.
+<FilesMatch "\.(php\d*|phtml|phar|pht|cgi|pl|py|sh|shtml)(\.|$)">
+Require all denied
+</FilesMatch>
+<IfModule mod_headers.c>
+Header set X-Content-Type-Options nosniff
+<FilesMatch "\.svg$">
+Header set Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox"
+</FilesMatch>
+</IfModule>

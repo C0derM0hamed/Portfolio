@@ -13,28 +13,26 @@ npm run dev
 - الموقع: http://localhost:5173/
 - لوحة التحكم: http://localhost:5173/admin/ (الحفظ هنا يعدّل الملفات على جهازك مباشرة، وبعدها ارفع التعديلات بـ git)
 
-## النشر على Cloudflare (الموقع الأساسي)
+## النشر على استضافة PHP (الموقع الأساسي: https://adeeb.info)
 
-- الموقع: https://adeeb-abdallah.pages.dev/
-- لوحة التحكم: https://adeeb-abdallah.pages.dev/admin/ (بالبريد الإلكتروني وكلمة المرور)
+- الموقع: https://adeeb.info/
+- لوحة التحكم: https://adeeb.info/admin/ (بالبريد الإلكتروني وكلمة المرور، والحفظ يظهر فورًا ولا يغيّر ملفات الـ repo)
 
-الحفظ من هذه اللوحة يظهر على الموقع فورًا ويُخزَّن على Cloudflare (المحتوى في D1 والملفات في KV)، ولا يغيّر ملفات الـ repo ولا نسخة GitHub Pages.
+لوحة التحكم تعمل بملف `php/api.php` وتحفظ في ملفات حقيقية على السيرفر، بدون قاعدة بيانات.
 
-- نشر تعديل في الكود: `npm run deploy` (لا يمسح المحتوى المحفوظ من اللوحة).
-- تغيير بيانات الدخول: ضع البريد وكلمة المرور في ملفين مؤقتين خارج المشروع، ثم أعد النشر بعدها:
+- `npm run build` يجهّز `dist-hosting/`، ومحتواه هو `public_html`.
+- بجانب `public_html` يوجد مجلد خاص `portfolio-data/` فيه `staging/` و`login.json` (ناتج `scripts/set-login.mjs`)، ولا يوضع داخل `public_html` أبدًا.
+- عند تحديث الكود على موقع شغال، لا ترفع `content/` ولا `uploads/` حتى لا يُمسح ما حُفظ من اللوحة:
 
 ```bash
-node scripts/set-login.mjs email.txt password.txt | npx wrangler@4 pages secret bulk --project-name adeeb-abdallah
-npm run deploy
+rsync -rz -e "ssh -p PORT" --exclude /content/ --exclude /uploads/ dist-hosting/ USER@HOST:domains/DOMAIN/public_html/
 ```
 
-## النشر على GitHub Pages
+## الروابط القديمة
 
-1. من الـ repo: **Settings ← Pages ← Deploy from a branch**، واختر `main` و`/ (root)`.
-2. الموقع: `https://c0derm0hamed.github.io/Portfolio/`، ولوحة التحكم على `/admin/`.
-3. لوحة التحكم أونلاين تطلب GitHub token: أنشئ [fine-grained token](https://github.com/settings/personal-access-tokens/new) لهذا الـ repo فقط بصلاحية **Contents: Read and write**. كل حفظ يعمل commit، والموقع يتحدّث خلال دقيقة تقريبًا.
-
-أي شخص يقدر يفتح صفحة `/admin/`، لكن لا أحد يقدر يحفظ بدون token. لا تشاركه ولا تضعه داخل الملفات.
+- `https://adeeb-abdallah.pages.dev/` يحوّل على adeeb.info (`npm run deploy:redirect`).
+- `https://c0derm0hamed.github.io/Portfolio/` يحوّل من سطر في أول `index.html` و`admin/index.html`.
+- لتشغيل نسخة كاملة على Cloudflare مرة أخرى: `node scripts/build-cloudflare.mjs && npx wrangler@4 pages deploy --branch main`، وبيانات الدخول بـ `node scripts/set-login.mjs email.txt password.txt | npx wrangler@4 pages secret bulk --project-name adeeb-abdallah`.
 
 ## الملفات
 
@@ -46,6 +44,7 @@ npm run deploy
 | `assets/js/`، `assets/css/` | الموقع والأنيميشن |
 | `admin/` | لوحة التحكم |
 | `cloudflare/` | سيرفر لوحة التحكم على Cloudflare |
+| `php/` | سيرفر لوحة التحكم على استضافة PHP |
 | `docs/CONTRACT.md` | تفاصيل تقنية |
 
 الاختبارات: `npm test`

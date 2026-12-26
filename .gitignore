@@ -3,5 +3,6 @@ node_modules/
 .env
 .staging/
 dist/
+dist-hosting/
 .wrangler/
 .dev.vars
