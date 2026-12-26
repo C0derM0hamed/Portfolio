@@ -23,6 +23,51 @@ const SESSION_CREDS_KEY = 'portfolio_admin_github_session_v1';
 const EMAIL_KEY = 'portfolio_admin_email_v1';
 const MAX_UNDO = 100;
 
+const SECTION_GROUPS = [
+  { title: 'التصميم', ids: ['brand', 'theme', 'design'] },
+  { title: 'الصفحة الرئيسية', ids: ['hero', 'about', 'ribbons', 'services', 'work', 'videos', 'clients', 'contact', 'footer'] },
+  { title: 'الإعدادات', ids: ['nav', 'meta', 'sections'] },
+];
+
+const SECTION_ICONS = {
+  brand: 'i-sec-brand',
+  theme: 'i-sec-theme',
+  design: 'i-sec-design',
+  hero: 'i-sec-hero',
+  about: 'i-sec-about',
+  ribbons: 'i-sec-ribbons',
+  services: 'i-sec-services',
+  work: 'i-sec-work',
+  videos: 'i-video',
+  clients: 'i-sec-clients',
+  contact: 'i-sec-contact',
+  footer: 'i-sec-footer',
+  nav: 'i-sec-nav',
+  meta: 'i-sec-meta',
+  sections: 'i-sec-sections',
+};
+
+function getGroupedSections() {
+  const byId = new Map(SECTIONS.map((s) => [s.id, s]));
+  const assigned = new Set();
+  const groups = SECTION_GROUPS.map((g) => {
+    const items = [];
+    for (const id of g.ids) {
+      const sec = byId.get(id);
+      if (sec) {
+        items.push(sec);
+        assigned.add(id);
+      }
+    }
+    return { title: g.title, items };
+  });
+  const last = groups[groups.length - 1];
+  for (const sec of SECTIONS) {
+    if (!assigned.has(sec.id)) last.items.push(sec);
+  }
+  return groups.filter((g) => g.items.length > 0);
+}
+
 const ERROR_MESSAGES = {
   auth: 'فشل التحقق من الهوية. تأكد من صلاحية رمز الوصول (Token) وأنه لم تنتهِ صلاحيته.',
   not_found: 'تعذّر العثور على المستودع أو الفرع أو ملف المحتوى (content/site.json). تأكد من اسم المالك والمستودع والفرع.',
@@ -61,7 +106,7 @@ const state = {
   changeSeq: 0,
   isSaving: false,
   saveProgress: 0,
-  previewDevice: 'desktop', // 'desktop' | 'mobile'
+  previewDevice: globalThis.matchMedia?.('(max-width: 600px)').matches ? 'mobile' : 'desktop',
   mobilePreviewOpen: false,
   previewReady: false,
   pendingScrollTo: null,
@@ -135,21 +180,38 @@ function isDirty() {
   return JSON.stringify(state.draft) !== JSON.stringify(state.savedContent);
 }
 
+function isSectionDirty(sectionId) {
+  if (!state.draft || !state.savedContent) return false;
+  // The section-order screen edits three top-level keys.
+  const keys = sectionId === 'sections' ? ['sections', 'order', 'light'] : [sectionId];
+  return keys.some((k) => JSON.stringify(state.draft[k]) !== JSON.stringify(state.savedContent[k]));
+}
+
 function updateTopbarStatus() {
   const dirty = isDirty();
   const dirtyPill = $('#dirty-indicator');
   if (dirtyPill) {
     dirtyPill.classList.toggle('is-dirty', dirty);
-    dirtyPill.textContent = dirty ? 'تغييرات غير محفوظة' : 'محفوظ';
+    dirtyPill.textContent = dirty ? 'غير محفوظ' : 'محفوظ';
   }
+  const canUndo = state.undoStack.length > 0 && !state.isSaving;
+  const canRedo = state.redoStack.length > 0 && !state.isSaving;
+  const canDiscard = dirty && !state.isSaving;
+  const canSave = !state.isSaving;
+
   const undoBtn = $('#btn-undo');
-  if (undoBtn) undoBtn.disabled = state.undoStack.length === 0 || state.isSaving;
+  if (undoBtn) undoBtn.disabled = !canUndo;
   const redoBtn = $('#btn-redo');
-  if (redoBtn) redoBtn.disabled = state.redoStack.length === 0 || state.isSaving;
+  if (redoBtn) redoBtn.disabled = !canRedo;
   const discardBtn = $('#btn-discard');
-  if (discardBtn) discardBtn.disabled = !dirty || state.isSaving;
+  if (discardBtn) discardBtn.disabled = !canDiscard;
   const saveBtn = $('#btn-save');
-  if (saveBtn) saveBtn.disabled = state.isSaving;
+  if (saveBtn) saveBtn.disabled = !canSave;
+
+  for (const el of document.querySelectorAll('[data-action="undo"]')) el.disabled = !canUndo;
+  for (const el of document.querySelectorAll('[data-action="redo"]')) el.disabled = !canRedo;
+  for (const el of document.querySelectorAll('[data-action="discard"]')) el.disabled = !canDiscard;
+  for (const el of document.querySelectorAll('[data-action="save"]')) el.disabled = !canSave;
 }
 
 function updateSidebarNavStates() {
@@ -160,7 +222,11 @@ function updateSidebarNavStates() {
     btn.setAttribute('aria-current', id === state.activeSectionId ? 'page' : 'false');
     const isHidden = Object.prototype.hasOwnProperty.call(sectionsFlags, id) && sectionsFlags[id] === false;
     btn.classList.toggle('is-hidden-section', isHidden);
+    btn.classList.toggle('is-dirty-section', isSectionDirty(id));
   }
+  const activeSection = SECTIONS.find((s) => s.id === state.activeSectionId) || SECTIONS[0];
+  const mobileLabel = appRoot.querySelector('.mobile-section-label');
+  if (mobileLabel && activeSection) mobileLabel.textContent = activeSection.title;
 }
 
 function commitChange(mutator, { coalesceKey = null, rerender = false, previewMode = 'content' } = {}) {
@@ -627,6 +693,7 @@ async function handleSave() {
     state.isSaving = false;
     setSaveProgress(0);
     updateTopbarStatus();
+    updateSidebarNavStates();
   }
 }
 
@@ -981,14 +1048,178 @@ function setMobilePreviewOpen(open) {
   state.mobilePreviewOpen = Boolean(open);
   const pane = $('#preview-pane');
   if (pane) pane.classList.toggle('is-mobile-open', state.mobilePreviewOpen);
+  document.body.classList.toggle('is-preview-open', state.mobilePreviewOpen);
   if (state.mobilePreviewOpen) {
     requestAnimationFrame(() => updatePreviewScale());
   }
 }
 
+let activeSheetCleanup = null;
+
+function closeSheet() {
+  if (activeSheetCleanup) {
+    const fn = activeSheetCleanup;
+    activeSheetCleanup = null;
+    fn();
+  }
+}
+
+function openSheet({ title, bodyNodes }) {
+  closeSheet();
+  const prevFocus = document.activeElement;
+  document.body.classList.add('is-sheet-open');
+
+  const closeBtn = h('button', {
+    type: 'button',
+    class: 'icon-btn sheet-close',
+    'aria-label': 'إغلاق',
+    onclick: () => closeSheet(),
+  }, svgIcon('i-close'));
+
+  const card = h('div', { class: 'sheet-card', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
+    h('div', { class: 'sheet-head' },
+      h('h2', {}, title),
+      closeBtn
+    ),
+    h('div', { class: 'sheet-body' }, ...bodyNodes)
+  );
+
+  const backdrop = h('div', {
+    class: 'sheet-backdrop',
+    onclick: (e) => { if (e.target === backdrop) closeSheet(); },
+  }, card);
+
+  const getFocusable = () => [...card.querySelectorAll(
+    'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+  )];
+
+  const onKey = (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      closeSheet();
+      return;
+    }
+    if (e.key === 'Tab') {
+      const focusable = getFocusable();
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+  };
+
+  window.addEventListener('keydown', onKey);
+  modalRoot.append(backdrop);
+
+  activeSheetCleanup = () => {
+    window.removeEventListener('keydown', onKey);
+    document.body.classList.remove('is-sheet-open');
+    backdrop.remove();
+    prevFocus?.focus?.();
+  };
+
+  const firstTarget = card.querySelector('.sheet-nav-item.is-active') || getFocusable()[0];
+  firstTarget?.focus();
+}
+
+function openSectionsSheet() {
+  const sectionsFlags = state.draft?.sections || {};
+  const groups = getGroupedSections();
+  const bodyNodes = groups.map((group) =>
+    h('div', { class: 'sheet-group' },
+      h('div', { class: 'sheet-group-title' }, group.title),
+      group.items.map((sec) => {
+        const isActive = sec.id === state.activeSectionId;
+        const isHidden = Object.prototype.hasOwnProperty.call(sectionsFlags, sec.id) && sectionsFlags[sec.id] === false;
+        const dirty = isSectionDirty(sec.id);
+        return h('button', {
+          type: 'button',
+          class: `sheet-nav-item${isActive ? ' is-active' : ''}${isHidden ? ' is-hidden-section' : ''}${dirty ? ' is-dirty-section' : ''}`,
+          'aria-current': isActive ? 'page' : 'false',
+          onclick: () => {
+            switchSection(sec.id);
+            closeSheet();
+          },
+        },
+          h('span', { class: 'sheet-nav-main' },
+            svgIcon(SECTION_ICONS[sec.id] || 'i-sec-sections'),
+            h('span', {}, sec.title)
+          ),
+          h('span', { class: 'sheet-nav-meta' },
+            dirty && h('span', { class: 'nav-dot', 'aria-label': 'تغييرات غير محفوظة' }),
+            isActive && svgIcon('i-check')
+          )
+        );
+      })
+    )
+  );
+  openSheet({ title: 'أقسام الموقع', bodyNodes });
+}
+
+function openMoreSheet(importInput) {
+  const dirty = isDirty();
+  const items = [
+    h('button', {
+      type: 'button',
+      class: 'sheet-action-item is-danger',
+      dataset: { action: 'discard' },
+      disabled: !dirty || state.isSaving,
+      onclick: () => {
+        closeSheet();
+        handleDiscard();
+      },
+    }, svgIcon('i-discard'), h('span', {}, 'تجاهل التغييرات')),
+    h('button', {
+      type: 'button',
+      class: 'sheet-action-item',
+      onclick: () => {
+        closeSheet();
+        exportBackupJson();
+      },
+    }, svgIcon('i-download'), h('span', {}, 'تصدير JSON')),
+    h('button', {
+      type: 'button',
+      class: 'sheet-action-item',
+      onclick: () => {
+        closeSheet();
+        importInput.click();
+      },
+    }, svgIcon('i-import'), h('span', {}, 'استيراد JSON')),
+    h('a', {
+      class: 'sheet-action-item',
+      href: '../index.html',
+      target: '_blank',
+      rel: 'noopener noreferrer',
+      onclick: () => closeSheet(),
+    }, svgIcon('i-external'), h('span', {}, 'فتح الموقع')),
+  ];
+
+  if (state.mode !== 'local') {
+    items.push(
+      h('button', {
+        type: 'button',
+        class: 'sheet-action-item is-danger',
+        onclick: () => {
+          closeSheet();
+          handleLogout();
+        },
+      }, svgIcon('i-logout'), h('span', {}, 'تسجيل الخروج'))
+    );
+  }
+
+  openSheet({ title: 'المزيد', bodyNodes: [h('div', { class: 'sheet-actions-list' }, ...items)] });
+}
+
 function renderDashboard() {
   state.previewReady = false;
   state.previewResizeObserver?.disconnect();
+  closeSheet();
 
   const importInput = h('input', {
     type: 'file',
@@ -1001,41 +1232,56 @@ function renderDashboard() {
     },
   });
 
+  const activeSection = SECTIONS.find((s) => s.id === state.activeSectionId) || SECTIONS[0];
+
   const topbar = h('header', { class: 'topbar' },
     h('div', { class: 'topbar-brand' },
       h('strong', { class: 'topbar-title' }, 'لوحة التحكم'),
-      h('span', { class: 'mode-pill', title: state.connectionLabel }, state.connectionLabel),
-      h('span', { id: 'dirty-indicator', class: 'dirty-pill', 'aria-live': 'polite' }, 'محفوظ')
+      h('span', { class: 'mode-label', title: state.connectionLabel }, state.connectionLabel),
+      h('button', {
+        type: 'button',
+        class: 'mobile-section-btn',
+        'aria-haspopup': 'dialog',
+        onclick: openSectionsSheet,
+      },
+        h('span', { class: 'mobile-section-label' }, activeSection.title),
+        svgIcon('i-chevron-down')
+      ),
+      h('span', { id: 'dirty-indicator', class: 'dirty-pill', 'aria-live': 'polite' }, 'محفوظ'),
+      h('button', {
+        type: 'button',
+        class: 'icon-btn mobile-more-btn',
+        'aria-label': 'المزيد',
+        'aria-haspopup': 'dialog',
+        onclick: () => openMoreSheet(importInput),
+      }, svgIcon('i-more'))
     ),
     h('div', { class: 'topbar-actions' },
       h('div', { class: 'topbar-group' },
         h('button', {
           id: 'btn-undo',
           type: 'button',
-          class: 'btn btn-ghost btn-sm',
+          class: 'icon-btn topbar-icon-btn',
+          'aria-label': 'تراجع',
           title: 'تراجع (Ctrl+Z خارج حقول النص)',
           onclick: undo,
-        }, svgIcon('i-undo'), h('span', {}, 'تراجع')),
+        }, svgIcon('i-undo')),
         h('button', {
           id: 'btn-redo',
           type: 'button',
-          class: 'btn btn-ghost btn-sm',
+          class: 'icon-btn topbar-icon-btn',
+          'aria-label': 'إعادة',
           title: 'إعادة (Ctrl+Y خارج حقول النص)',
           onclick: redo,
-        }, svgIcon('i-redo'), h('span', {}, 'إعادة'))
+        }, svgIcon('i-redo'))
       ),
       h('div', { class: 'topbar-group' },
         h('button', {
-          type: 'button',
-          class: 'btn btn-soft btn-sm mobile-preview-btn',
-          onclick: () => setMobilePreviewOpen(true),
-        }, svgIcon('i-eye'), 'معاينة'),
-        h('button', {
           id: 'btn-discard',
           type: 'button',
-          class: 'btn btn-ghost btn-sm is-danger',
+          class: 'btn btn-ghost btn-sm',
           onclick: handleDiscard,
-        }, svgIcon('i-discard'), 'تجاهل التغييرات'),
+        }, 'تجاهل التغييرات'),
         h('button', {
           id: 'btn-save',
           type: 'button',
@@ -1051,29 +1297,41 @@ function renderDashboard() {
     h('div', { id: 'save-progress-bar', class: 'save-progress-bar' })
   );
 
+  const groupedSections = getGroupedSections();
   const sidebar = h('aside', { class: 'sidebar', 'aria-label': 'أقسام الموقع' },
     h('nav', { class: 'sidebar-nav' },
-      SECTIONS.map((sec) =>
-        h('button', {
-          type: 'button',
-          class: 'nav-item',
-          dataset: { section: sec.id },
-          onclick: () => switchSection(sec.id),
-        },
-          h('span', {}, sec.title),
-          h('span', { class: 'nav-dot', 'aria-hidden': 'true' })
+      groupedSections.map((group) =>
+        h('div', { class: 'nav-group' },
+          h('div', { class: 'nav-group-title' }, group.title),
+          group.items.map((sec) =>
+            h('button', {
+              type: 'button',
+              class: 'nav-item',
+              dataset: { section: sec.id },
+              onclick: () => switchSection(sec.id),
+            },
+              h('span', { class: 'nav-item-main' },
+                svgIcon(SECTION_ICONS[sec.id] || 'i-sec-sections'),
+                h('span', { class: 'nav-item-label' }, sec.title)
+              ),
+              h('span', { class: 'nav-dot', 'aria-hidden': 'true' })
+            )
+          )
         )
       )
     ),
     h('div', { class: 'sidebar-foot' },
-      h('div', { class: 'sidebar-foot-row' },
-        h('button', { type: 'button', class: 'btn btn-ghost btn-xs', onclick: exportBackupJson }, svgIcon('i-download'), 'تصدير JSON'),
-        h('button', { type: 'button', class: 'btn btn-ghost btn-xs', onclick: () => importInput.click() }, svgIcon('i-import'), 'استيراد JSON')
+      h('div', { class: 'sidebar-backup' },
+        h('div', { class: 'sidebar-backup-title' }, 'نسخة احتياطية'),
+        h('div', { class: 'sidebar-foot-row' },
+          h('button', { type: 'button', class: 'btn btn-ghost btn-xs', onclick: exportBackupJson }, svgIcon('i-download'), 'تصدير JSON'),
+          h('button', { type: 'button', class: 'btn btn-ghost btn-xs', onclick: () => importInput.click() }, svgIcon('i-import'), 'استيراد JSON')
+        )
       ),
       importInput,
       state.mode !== 'local' && h('button', {
         type: 'button',
-        class: 'btn btn-ghost btn-xs is-danger',
+        class: 'btn btn-ghost btn-xs is-danger sidebar-logout',
         onclick: handleLogout,
       }, svgIcon('i-logout'), 'تسجيل الخروج')
     )
@@ -1151,10 +1409,41 @@ function renderDashboard() {
     previewStage
   );
 
+  const mobileActionBar = h('div', { class: 'mobile-action-bar', role: 'toolbar', 'aria-label': 'إجراءات سريعة' },
+    h('button', {
+      type: 'button',
+      class: 'icon-btn',
+      dataset: { action: 'undo' },
+      'aria-label': 'تراجع',
+      title: 'تراجع',
+      onclick: undo,
+    }, svgIcon('i-undo')),
+    h('button', {
+      type: 'button',
+      class: 'icon-btn',
+      dataset: { action: 'redo' },
+      'aria-label': 'إعادة',
+      title: 'إعادة',
+      onclick: redo,
+    }, svgIcon('i-redo')),
+    h('button', {
+      type: 'button',
+      class: 'btn btn-soft btn-sm mobile-preview-btn',
+      onclick: () => setMobilePreviewOpen(true),
+    }, svgIcon('i-eye'), 'معاينة'),
+    h('button', {
+      type: 'button',
+      class: 'btn btn-primary btn-sm mobile-save-btn',
+      dataset: { action: 'save' },
+      onclick: handleSave,
+    }, svgIcon('i-save'), 'حفظ ونشر')
+  );
+
   const shell = h('div', { class: 'dashboard' },
     topbar,
     progressBar,
-    h('div', { class: 'workspace' }, sidebar, editorPane, previewPane)
+    h('div', { class: 'workspace' }, sidebar, editorPane, previewPane),
+    mobileActionBar
   );
 
   appRoot.replaceChildren(shell);

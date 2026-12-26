@@ -25,6 +25,41 @@ import {
 } from './media.js';
 
 let activeDrag = null; // { groupKey, index }
+const openArrayItems = new Map(); // fieldKey -> Set<number>
+const openAdvanced = new Set(); // ids of sections whose extra settings are open
+
+function getOpenSet(key) {
+  let set = openArrayItems.get(key);
+  if (!set) {
+    set = new Set();
+    openArrayItems.set(key, set);
+  }
+  return set;
+}
+
+function remapOpenOnMove(key, from, to) {
+  const set = openArrayItems.get(key);
+  if (!set || set.size === 0) return;
+  const next = new Set();
+  for (const idx of set) {
+    if (idx === from) next.add(to);
+    else if (from < to && idx > from && idx <= to) next.add(idx - 1);
+    else if (from > to && idx >= to && idx < from) next.add(idx + 1);
+    else next.add(idx);
+  }
+  openArrayItems.set(key, next);
+}
+
+function remapOpenOnDelete(key, removedIdx) {
+  const set = openArrayItems.get(key);
+  if (!set || set.size === 0) return;
+  const next = new Set();
+  for (const idx of set) {
+    if (idx === removedIdx) continue;
+    next.add(idx > removedIdx ? idx - 1 : idx);
+  }
+  openArrayItems.set(key, next);
+}
 
 function isFilesDrag(event) {
   const types = event.dataTransfer?.types;
@@ -53,9 +88,9 @@ function makeFieldWrap(labelText, inputEl, { id, hint, errorEl } = {}) {
 
 function contrastStatus(ratio) {
   if (ratio == null) return { level: 'warn', text: 'غير صالح' };
-  if (ratio >= 4.5) return { level: 'ok', text: `ممتاز (${ratio.toFixed(2)}:1)` };
-  if (ratio >= 3.0) return { level: 'warn', text: `تباين منخفض (${ratio.toFixed(2)}:1 — يُنصح بـ 4.5:1 فأكثر)` };
-  return { level: 'bad', text: `تباين ضعيف جدًا (${ratio.toFixed(2)}:1 — يصعب قراءته)` };
+  if (ratio >= 4.5) return { level: 'ok', text: `واضح وممتاز (${ratio.toFixed(1)}:1)` };
+  if (ratio >= 3.0) return { level: 'warn', text: `تباين متوسط (${ratio.toFixed(1)}:1)` };
+  return { level: 'bad', text: `صعب القراءة (${ratio.toFixed(1)}:1)` };
 }
 
 function renderContrastCards(theme) {
@@ -70,7 +105,7 @@ function renderContrastCards(theme) {
       style: `background:${theme.bg}; color:${theme.text};`,
     }, 'نص عربي'),
     h('div', { class: 'contrast-info' },
-      h('strong', {}, 'تباين النص على الخلفية (text / bg)'),
+      h('strong', {}, 'وضوح النص على الخلفية'),
       h('span', { class: 'contrast-badge' }, st1.text)
     )
   );
@@ -78,10 +113,10 @@ function renderContrastCards(theme) {
   const card2 = h('div', { class: `contrast-card is-${st2.level}` },
     h('div', {
       class: 'contrast-swatch is-btn',
-      style: `background:linear-gradient(115deg, ${theme.primary}, ${theme.secondary}); color:${theme.bg};`,
+      style: `background:${theme.primary}; color:${theme.bg};`,
     }, 'زر رئيسي'),
     h('div', { class: 'contrast-info' },
-      h('strong', {}, 'تباين نص الأزرار على الأساسي (bg / primary)'),
+      h('strong', {}, 'وضوح نص الأزرار'),
       h('span', { class: 'contrast-badge' }, st2.text)
     )
   );
@@ -202,17 +237,17 @@ function renderThemeSection(section, ctx) {
   root.append(
     h('div', { class: 'panel-block' },
       h('div', { class: 'block-head' },
-        h('h3', {}, 'فحص التباين (WCAG AA)'),
+        h('h3', {}, 'فحص وضوح القراءة'),
         resetBtn
       ),
       contrastSlot
     ),
     h('div', { class: 'panel-block' },
-      h('h3', {}, 'لوحات ألوان جاهزة'),
+      h('h3', {}, 'لوحات جاهزة'),
       presetsRow
     ),
     h('div', { class: 'panel-block' },
-      h('h3', {}, 'تخصيص الألوان الفردية'),
+      h('h3', {}, 'تخصيص الألوان'),
       controlsGrid
     )
   );
@@ -244,10 +279,10 @@ function renderSectionOrder(ctx) {
   return h('div', { class: 'toggles-list order-list' }, order.map((id, idx) => {
     const row = h('div', { class: 'toggle-row order-row', draggable: 'true', dataset: { section: id } },
       h('span', { class: 'order-name' },
-        svgIcon('i-grip'),
+        h('span', { class: 'order-grip', 'aria-hidden': 'true', title: 'اسحب لإعادة الترتيب' }, svgIcon('i-grip')),
         h('b', {}, String(idx + 1)),
         h('span', { class: 'toggle-text' }, SECTION_NAMES[id]),
-        data.sections?.[id] === false && h('small', {}, 'مخفي')
+        data.sections?.[id] === false && h('small', { class: 'order-hidden-pill' }, 'مخفي')
       ),
       h('span', { class: 'order-btns' },
         arrow(id, idx, idx - 1, 'i-up', 'تحريك لأعلى'),
@@ -363,14 +398,51 @@ function renderImageControl({ value, slug, label, hint, onChange, onRemove, ctx,
 
   fileInput.addEventListener('change', () => handleFiles(fileInput.files));
 
+  const isExternal = /^https?:\/\//i.test(value || '');
+  const urlRowId = uid('urlrow');
+  const urlRow = h('div', { id: urlRowId, class: 'url-inline', hidden: !isExternal },
+    urlInput,
+    h('button', {
+      type: 'button',
+      class: 'btn btn-soft btn-sm',
+      onclick: () => {
+        const raw = urlInput.value.trim();
+        if (!raw) return;
+        if (!isSafeMediaUrl(raw) || (!/^https:\/\//i.test(raw) && !/^(uploads|assets)\//.test(raw))) {
+          errEl.textContent = 'أدخل رابطًا يبدأ بـ https:// (أو مسارًا صالحًا داخل uploads/ أو assets/).';
+          errEl.hidden = false;
+          errEl.dispatchEvent(new CustomEvent('field-error', { bubbles: true }));
+          return;
+        }
+        errEl.hidden = true;
+        onChange(raw, null);
+      },
+    }, 'تطبيق')
+  );
+
+  const urlToggle = h('button', {
+    type: 'button',
+    class: `btn btn-ghost btn-sm url-toggle ${isExternal ? 'is-open' : ''}`,
+    'aria-expanded': String(isExternal),
+    'aria-controls': urlRowId,
+    onclick: () => {
+      const nextOpen = urlRow.hidden;
+      urlRow.hidden = !nextOpen;
+      urlToggle.setAttribute('aria-expanded', String(nextOpen));
+      urlToggle.classList.toggle('is-open', nextOpen);
+      if (nextOpen) urlInput.focus();
+    },
+  }, svgIcon('s-link'), 'استخدام رابط');
+
   const dropzone = h('div', { class: `media-box ${compact ? 'is-compact' : ''}` },
     h('div', { class: 'thumb-frame is-checkered' }, thumb),
     h('div', { class: 'media-actions-col' },
       h('div', { class: 'media-btns' },
-        h('label', { class: 'btn btn-soft btn-sm', for: id, tabindex: '0', onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); } } },
+        h('label', { class: 'btn btn-soft btn-sm media-primary-btn', for: id, tabindex: '0', onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); } } },
           svgIcon('i-upload'),
-          value ? 'استبدال الصورة' : 'رفع صورة'
+          value ? 'استبدال' : 'رفع صورة'
         ),
+        urlToggle,
         value && h('button', {
           type: 'button',
           class: 'btn btn-ghost btn-sm is-danger',
@@ -381,28 +453,11 @@ function renderImageControl({ value, slug, label, hint, onChange, onRemove, ctx,
         }, svgIcon('i-trash'), 'إزالة'),
         fileInput
       ),
-      h('div', { class: 'url-inline' },
-        urlInput,
-        h('button', {
-          type: 'button',
-          class: 'btn btn-ghost btn-sm',
-          onclick: () => {
-            const raw = urlInput.value.trim();
-            if (!raw) return;
-            if (!isSafeMediaUrl(raw) || (!/^https:\/\//i.test(raw) && !/^(uploads|assets)\//.test(raw))) {
-              errEl.textContent = 'أدخل رابطًا يبدأ بـ https:// (أو مسارًا صالحًا داخل uploads/ أو assets/).';
-              errEl.hidden = false;
-              return;
-            }
-            errEl.hidden = true;
-            onChange(raw, null);
-          },
-        }, 'استخدام الرابط')
-      ),
+      urlRow,
       value && h('p', { class: 'media-path ltr', dir: 'ltr', title: value }, value),
       statusEl,
       errEl,
-      h('p', { class: 'drop-hint' }, 'أو اسحب الصورة وأفلتها هنا (تُحجّم الصور النقطية تلقائيًا حتى 2000px بصيغة WebP)')
+      h('p', { class: 'drop-hint' }, 'أو اسحب الصورة وأفلتها هنا')
     )
   );
 
@@ -651,18 +706,35 @@ function renderProjectImagesField(images, slug, getTargetArray, ctx) {
       })
   );
 
+  const projUrlRowId = uid('projurlrow');
+  const projUrlRow = h('div', { id: projUrlRowId, class: 'url-inline', hidden: true },
+    urlInput,
+    h('button', { type: 'button', class: 'btn btn-soft btn-sm', onclick: addByUrl }, 'إضافة')
+  );
+  const projUrlToggle = h('button', {
+    type: 'button',
+    class: 'btn btn-ghost btn-sm url-toggle',
+    'aria-expanded': 'false',
+    'aria-controls': projUrlRowId,
+    onclick: () => {
+      const nextOpen = projUrlRow.hidden;
+      projUrlRow.hidden = !nextOpen;
+      projUrlToggle.setAttribute('aria-expanded', String(nextOpen));
+      projUrlToggle.classList.toggle('is-open', nextOpen);
+      if (nextOpen) urlInput.focus();
+    },
+  }, svgIcon('s-link'), 'استخدام رابط');
+
   const dropBox = h('div', { class: 'proj-upload-zone' },
     h('div', { class: 'media-btns' },
-      h('label', { class: 'btn btn-soft btn-sm', for: fileId, tabindex: '0', onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); multiInput.click(); } } },
+      h('label', { class: 'btn btn-soft btn-sm media-primary-btn', for: fileId, tabindex: '0', onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); multiInput.click(); } } },
         svgIcon('i-upload'),
-        'رفع صور متعددة'
+        'رفع صور'
       ),
-      multiInput,
-      h('div', { class: 'url-inline' },
-        urlInput,
-        h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: addByUrl }, 'إضافة بالرابط')
-      )
+      projUrlToggle,
+      multiInput
     ),
+    projUrlRow,
     statusEl,
     errEl,
     cards
@@ -812,26 +884,44 @@ function renderVideoSourceField({ item, itemIndex, ctx }) {
     }
   };
 
+  const isExternal = /^https?:\/\//i.test(item.src || '');
+  const vidUrlRowId = uid('vidurlrow');
+  const vidUrlRow = h('div', { id: vidUrlRowId, class: 'url-inline', hidden: !isExternal },
+    urlInput,
+    h('button', { type: 'button', class: 'btn btn-soft btn-sm', onclick: applyVideoUrl }, 'تطبيق')
+  );
+  const vidUrlToggle = h('button', {
+    type: 'button',
+    class: `btn btn-ghost btn-sm url-toggle ${isExternal ? 'is-open' : ''}`,
+    'aria-expanded': String(isExternal),
+    'aria-controls': vidUrlRowId,
+    onclick: () => {
+      const nextOpen = vidUrlRow.hidden;
+      vidUrlRow.hidden = !nextOpen;
+      vidUrlToggle.setAttribute('aria-expanded', String(nextOpen));
+      vidUrlToggle.classList.toggle('is-open', nextOpen);
+      if (nextOpen) urlInput.focus();
+    },
+  }, svgIcon('s-link'), 'استخدام رابط');
+
   const box = h('div', { class: 'media-box' },
     h('div', { class: 'thumb-frame is-video' }, previewVideo),
     h('div', { class: 'media-actions-col' },
       h('div', { class: 'media-btns' },
-        h('label', { class: 'btn btn-soft btn-sm', for: fileId, tabindex: '0', onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); } } },
+        h('label', { class: 'btn btn-soft btn-sm media-primary-btn', for: fileId, tabindex: '0', onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); } } },
           svgIcon('i-upload'),
-          item.src ? 'استبدال الفيديو' : 'رفع MP4 / WebM'
+          item.src ? 'استبدال الفيديو' : 'رفع فيديو'
         ),
-        item.src && h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: recapturePoster }, 'التقاط غلاف تلقائي'),
+        vidUrlToggle,
+        item.src && h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: recapturePoster }, 'التقاط غلاف'),
         fileInput
       ),
-      h('div', { class: 'url-inline' },
-        urlInput,
-        h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: applyVideoUrl }, 'استخدام الرابط')
-      ),
+      vidUrlRow,
       item.src && h('p', { class: 'media-path ltr', dir: 'ltr', title: item.src }, item.src),
       statusEl,
       warnEl,
       errEl,
-      h('p', { class: 'drop-hint' }, 'يدعم MP4 وWebM (تحذير فوق 25 ميجابايت، والحد الأقصى 95 ميجابايت).')
+      h('p', { class: 'drop-hint' }, 'يدعم MP4 وWebM (الحد الأقصى 95 ميجابايت).')
     )
   );
 
@@ -907,6 +997,7 @@ function renderPrimitiveField(field, value, onUpdate, ctx) {
         if (!isSafeLinkUrl(v)) {
           el.classList.add('is-invalid');
           errEl.hidden = false;
+          errEl.dispatchEvent(new CustomEvent('field-error', { bubbles: true }));
           return;
         }
         el.classList.remove('is-invalid');
@@ -983,18 +1074,70 @@ function renderPrimitiveField(field, value, onUpdate, ctx) {
   return makeFieldWrap(field.label, el, { id, hint: field.hint });
 }
 
+function appendFieldsWithRows(container, fields, renderOne) {
+  let i = 0;
+  while (i < fields.length) {
+    const f = fields[i];
+    if (f.half && fields[i + 1]?.half) {
+      container.append(h('div', { class: 'field-row' }, renderOne(f), renderOne(fields[i + 1])));
+      i += 2;
+    } else {
+      container.append(renderOne(f));
+      i += 1;
+    }
+  }
+}
+
+function renderItemThumb(field, item, ctx) {
+  if (field.itemKind !== 'object' || !item) return null;
+  const imgSrc = item.images?.[0]?.src || item.poster || '';
+  if (imgSrc) {
+    const resolved = resolveAdminAsset(imgSrc, ctx.getPreviewAssets());
+    if (resolved) {
+      return h('span', { class: 'item-thumb is-checkered', 'aria-hidden': 'true' },
+        h('img', { src: resolved, alt: '', loading: 'lazy' })
+      );
+    }
+  }
+  if (field.key === 'services.items') {
+    return h('span', { class: 'item-thumb item-thumb-icon', 'aria-hidden': 'true' },
+      svgIcon(`service-${Number(item.icon) || 1}`)
+    );
+  }
+  if (field.key === 'contact.socials') {
+    return h('span', { class: 'item-thumb item-thumb-icon', 'aria-hidden': 'true' },
+      svgIcon(`s-${item.icon || 'link'}`)
+    );
+  }
+  if (field.key === 'about.tools' && item.short) {
+    return h('span', { class: 'item-thumb item-thumb-text ltr', dir: 'ltr', 'aria-hidden': 'true' },
+      String(item.short).slice(0, 3)
+    );
+  }
+  return null;
+}
+
 function renderArrayField(field, items, getArray, ctx) {
   const list = Array.isArray(items) ? items : [];
   const groupKey = `${field.key}-${uid('arr')}`;
+  const openSet = getOpenSet(field.key);
+
+  const moveWithState = (from, to) => {
+    remapOpenOnMove(field.key, from, to);
+    ctx.commitChange((draft) => moveItem(getArray(draft), from, to), { rerender: true });
+  };
 
   const rows = list.length === 0
     ? h('p', { class: 'empty-inline' }, 'لا توجد عناصر بعد. اضغط على زر الإضافة بالأسفل.')
     : list.map((item, idx) => {
+      const isOpen = openSet.has(idx);
+      const bodyId = uid('arrbody');
       const titlePreview = field.itemKind === 'object'
         ? (item?.[field.titleKey] || `${field.itemLabel} #${idx + 1}`)
-        : `${field.itemLabel} #${idx + 1}`;
+        : (String(item || '').trim() || `${field.itemLabel} #${idx + 1}`);
+      const thumbEl = renderItemThumb(field, item, ctx);
 
-      let body;
+      let bodyInner;
       if (field.itemKind === 'string' || field.itemKind === 'string-line') {
         const inputId = uid('str');
         const isLine = field.itemKind === 'string-line';
@@ -1021,66 +1164,84 @@ function renderArrayField(field, items, getArray, ctx) {
               getArray(draft)[idx] = control.value;
             }, { coalesceKey: `${field.key}.${idx}` }),
           });
-        body = h('div', { class: 'field' },
+        bodyInner = h('div', { class: 'field' },
           h('label', { class: 'sr-only', for: inputId }, `${field.itemLabel} ${idx + 1}`),
           control
         );
       } else {
-        body = h('div', { class: 'array-item-fields' },
-          field.fields.map((sub) => {
-            if (sub.type === 'project-images') {
-              return renderProjectImagesField(
-                item.images || [],
-                sub.slug || 'project',
-                (draft) => {
-                  const arr = getArray(draft);
-                  if (!arr[idx].images) arr[idx].images = [];
-                  return arr[idx].images;
-                },
-                ctx
-              );
-            }
-            if (sub.type === 'video') {
-              return renderVideoSourceField({ item, itemIndex: idx, ctx });
-            }
-            if (sub.type === 'image') {
-              return renderImageControl({
-                value: item?.[sub.key] || '',
-                slug: sub.slug || 'media',
-                label: sub.label,
-                hint: sub.hint,
-                compact: true,
-                ctx,
-                onChange: (nextVal) => ctx.commitChange((draft) => {
-                  const arr = getArray(draft);
-                  if (arr[idx]) arr[idx][sub.key] = nextVal;
-                }, { rerender: true }),
-              });
-            }
-            return renderPrimitiveField(
-              { ...sub, coalesceKey: `${field.key}.${idx}.${sub.key}` },
-              item?.[sub.key],
-              (nextVal, opts = {}) => ctx.commitChange((draft) => {
+        bodyInner = h('div', { class: 'array-item-fields' });
+        appendFieldsWithRows(bodyInner, field.fields, (sub) => {
+          if (sub.type === 'project-images') {
+            return renderProjectImagesField(
+              item.images || [],
+              sub.slug || 'project',
+              (draft) => {
                 const arr = getArray(draft);
-                if (arr[idx]) arr[idx][sub.key] = nextVal;
-              }, opts),
+                if (!arr[idx].images) arr[idx].images = [];
+                return arr[idx].images;
+              },
               ctx
             );
-          })
-        );
+          }
+          if (sub.type === 'video') {
+            return renderVideoSourceField({ item, itemIndex: idx, ctx });
+          }
+          if (sub.type === 'image') {
+            return renderImageControl({
+              value: item?.[sub.key] || '',
+              slug: sub.slug || 'media',
+              label: sub.label,
+              hint: sub.hint,
+              compact: true,
+              ctx,
+              onChange: (nextVal) => ctx.commitChange((draft) => {
+                const arr = getArray(draft);
+                if (arr[idx]) arr[idx][sub.key] = nextVal;
+              }, { rerender: true }),
+            });
+          }
+          return renderPrimitiveField(
+            { ...sub, coalesceKey: `${field.key}.${idx}.${sub.key}` },
+            item?.[sub.key],
+            (nextVal, opts = {}) => ctx.commitChange((draft) => {
+              const arr = getArray(draft);
+              if (arr[idx]) arr[idx][sub.key] = nextVal;
+            }, opts),
+            ctx
+          );
+        });
       }
 
-      const card = h('div', { class: 'array-item', draggable: 'true', dataset: { index: idx } },
+      const bodyWrap = h('div', { id: bodyId, class: 'array-item-body', hidden: !isOpen }, bodyInner);
+
+      const toggleBtn = h('button', {
+        type: 'button',
+        class: 'array-item-toggle',
+        'aria-expanded': String(isOpen),
+        'aria-controls': bodyId,
+        onclick: () => {
+          const nextOpen = bodyWrap.hidden;
+          bodyWrap.hidden = !nextOpen;
+          toggleBtn.setAttribute('aria-expanded', String(nextOpen));
+          card.classList.toggle('is-open', nextOpen);
+          if (nextOpen) openSet.add(idx);
+          else openSet.delete(idx);
+        },
+      },
+        thumbEl,
+        h('span', { class: 'idx-pill' }, `#${idx + 1}`),
+        h('strong', { class: 'item-summary' }, String(titlePreview)),
+        h('span', { class: 'item-chevron', 'aria-hidden': 'true' }, svgIcon('i-down'))
+      );
+
+      const card = h('div', { class: `array-item ${isOpen ? 'is-open' : ''}`, draggable: 'true', dataset: { index: idx } },
         h('div', { class: 'array-item-head' },
-          h('div', { class: 'array-item-title' },
-            h('span', {
-              class: 'icon-btn array-handle',
-              title: 'اسحب لإعادة الترتيب',
-              'aria-hidden': 'true',
-            }, svgIcon('i-grip')),
-            h('span', { class: 'idx-pill' }, `#${idx + 1}`),
-            h('strong', { class: 'item-summary' }, String(titlePreview))
-          ),
+          h('span', {
+            class: 'array-handle',
+            title: 'اسحب لإعادة الترتيب',
+            'aria-hidden': 'true',
+          }, svgIcon('i-grip')),
+          toggleBtn,
           h('div', { class: 'item-actions' },
             h('button', {
               type: 'button',
@@ -1088,7 +1249,7 @@ function renderArrayField(field, items, getArray, ctx) {
               disabled: idx === 0,
               'aria-label': `تحريك ${field.itemLabel} لأعلى`,
               title: 'تحريك لأعلى',
-              onclick: () => ctx.commitChange((draft) => moveItem(getArray(draft), idx, idx - 1), { rerender: true }),
+              onclick: () => moveWithState(idx, idx - 1),
             }, svgIcon('i-up')),
             h('button', {
               type: 'button',
@@ -1096,7 +1257,7 @@ function renderArrayField(field, items, getArray, ctx) {
               disabled: idx === list.length - 1,
               'aria-label': `تحريك ${field.itemLabel} لأسفل`,
               title: 'تحريك لأسفل',
-              onclick: () => ctx.commitChange((draft) => moveItem(getArray(draft), idx, idx + 1), { rerender: true }),
+              onclick: () => moveWithState(idx, idx + 1),
             }, svgIcon('i-down')),
             h('button', {
               type: 'button',
@@ -1105,6 +1266,7 @@ function renderArrayField(field, items, getArray, ctx) {
               title: 'حذف',
               onclick: () => {
                 const deleted = structuredClone(item);
+                remapOpenOnDelete(field.key, idx);
                 const changeId = ctx.commitChange((draft) => {
                   getArray(draft).splice(idx, 1);
                 }, { rerender: true });
@@ -1118,12 +1280,12 @@ function renderArrayField(field, items, getArray, ctx) {
             }, svgIcon('i-trash'))
           )
         ),
-        body
+        bodyWrap
       );
 
       let pointerOnInput = false;
       card.addEventListener('pointerdown', (e) => {
-        pointerOnInput = Boolean(e.target.closest('input, textarea, select'));
+        pointerOnInput = Boolean(e.target.closest('input, textarea, select, button'));
       });
       card.addEventListener('dragstart', (e) => {
         if (pointerOnInput) { e.preventDefault(); return; }
@@ -1148,9 +1310,7 @@ function renderArrayField(field, items, getArray, ctx) {
         card.classList.remove('drag-over');
         const from = activeDrag.index;
         activeDrag = null;
-        if (from !== idx) {
-          ctx.commitChange((draft) => moveItem(getArray(draft), from, idx), { rerender: true });
-        }
+        if (from !== idx) moveWithState(from, idx);
       });
 
       return card;
@@ -1158,8 +1318,9 @@ function renderArrayField(field, items, getArray, ctx) {
 
   const addBtn = h('button', {
     type: 'button',
-    class: 'btn btn-soft btn-sm add-array-btn',
+    class: 'btn btn-soft add-array-btn',
     onclick: () => {
+      openSet.add(list.length);
       ctx.commitChange((draft) => {
         const arr = getArray(draft);
         arr.push(field.createItem());
@@ -1188,56 +1349,83 @@ export function renderSectionForm(section, ctx) {
   const data = ctx.getDraft();
   const container = h('div', { class: 'section-fields' });
 
-  for (const field of section.fields) {
+  const renderField = (field) => {
     if (field.type === 'array') {
       const val = getAt(data, field.key);
-      container.append(
-        renderArrayField(
-          field,
-          val,
-          (draft) => {
-            if (field.key === 'ribbons') {
-              if (!Array.isArray(draft.ribbons)) draft.ribbons = [];
-              return draft.ribbons;
-            }
-            const parts = field.key.split('.');
-            if (!Array.isArray(draft[parts[0]][parts[1]])) draft[parts[0]][parts[1]] = [];
-            return draft[parts[0]][parts[1]];
-          },
-          ctx
-        )
+      return renderArrayField(
+        field,
+        val,
+        (draft) => {
+          if (field.key === 'ribbons') {
+            if (!Array.isArray(draft.ribbons)) draft.ribbons = [];
+            return draft.ribbons;
+          }
+          const parts = field.key.split('.');
+          if (!Array.isArray(draft[parts[0]][parts[1]])) draft[parts[0]][parts[1]] = [];
+          return draft[parts[0]][parts[1]];
+        },
+        ctx
       );
-      continue;
     }
 
     if (field.type === 'image') {
       const val = getAt(data, field.key) || '';
-      container.append(
-        renderImageControl({
-          value: val,
-          slug: field.slug || 'image',
-          label: field.label,
-          hint: field.hint,
-          ctx,
-          onChange: (nextVal) => ctx.commitChange((draft) => {
-            setAt(draft, field.key, nextVal);
-          }, { rerender: true }),
-        })
-      );
-      continue;
+      return renderImageControl({
+        value: val,
+        slug: field.slug || 'image',
+        label: field.label,
+        hint: field.hint,
+        ctx,
+        onChange: (nextVal) => ctx.commitChange((draft) => {
+          setAt(draft, field.key, nextVal);
+        }, { rerender: true }),
+      });
     }
 
     const val = getAt(data, field.key);
-    container.append(
-      renderPrimitiveField(
-        { ...field, coalesceKey: field.key },
-        val,
-        (nextVal, opts = {}) => ctx.commitChange((draft) => {
-          setAt(draft, field.key, nextVal);
-        }, opts),
-        ctx
-      )
+    return renderPrimitiveField(
+      { ...field, coalesceKey: field.key },
+      val,
+      (nextVal, opts = {}) => ctx.commitChange((draft) => {
+        setAt(draft, field.key, nextVal);
+      }, opts),
+      ctx
     );
+  };
+
+  const rawAdvanced = section.fields.filter((f) => f.advanced);
+  const useAdvancedGroup = rawAdvanced.length >= 3;
+  const mainFields = useAdvancedGroup ? section.fields.filter((f) => !f.advanced) : section.fields;
+
+  appendFieldsWithRows(container, mainFields, renderField);
+
+  if (useAdvancedGroup) {
+    const advBody = h('div', { class: 'advanced-group-body' });
+    appendFieldsWithRows(advBody, rawAdvanced, renderField);
+
+    const details = h('details', { class: 'advanced-group', open: openAdvanced.has(section.id) },
+      h('summary', { class: 'advanced-group-summary' },
+        h('span', { class: 'advanced-group-title' }, 'نصوص وإعدادات إضافية'),
+        h('span', { class: 'advanced-group-meta' },
+          h('span', { class: 'count-badge' }, `${rawAdvanced.length}`),
+          h('span', { class: 'item-chevron', 'aria-hidden': 'true' }, svgIcon('i-down'))
+        )
+      ),
+      advBody
+    );
+
+    details.addEventListener('toggle', () => {
+      if (details.open) openAdvanced.add(section.id);
+      else openAdvanced.delete(section.id);
+    });
+    details.addEventListener('field-error', () => {
+      details.open = true;
+    });
+    if (advBody.querySelector('.field-error:not([hidden])')) {
+      details.open = true;
+    }
+
+    container.append(details);
   }
 
   return container;
