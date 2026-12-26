@@ -423,6 +423,7 @@ function validateBeforeSave(content) {
   }
   for (const [field, val] of [
     ['brand.logoImage', content?.brand?.logoImage],
+    ['meta.favicon', content?.meta?.favicon],
     ['hero.image', content?.hero?.image],
     ['hero.imageMobile', content?.hero?.imageMobile],
     ['about.image', content?.about?.image],

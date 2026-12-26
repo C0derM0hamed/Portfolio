@@ -11,6 +11,7 @@ Static site, no build step, no runtime dependencies. Must work from a sub-path (
 The committed file is the schema by example. Asset paths are relative to the site root (`uploads/x.webp`) or absolute `https://` URLs. Empty string = none.
 - `sections.*` booleans show/hide sections. `theme.*` are `#RRGGBB` colours.
 - Page background = gradient `theme.bgTop` → `bg` → `bgDeep`. `light.*` (optional booleans) puts a section on the light background, coloured by `theme.altBg/altText/altAccent`.
+- `design`: `{arabicFont, displayFont, intro, cursor}` (fonts from the list in `render.js`). `work.minTiles`: designs repeat on the sphere up to this many tiles.
 - `work.projects[]`: `{title, categoryEn, images:[{src, ratio}]}`; ratio = width/height.
 - `videos.items[]`: `{title, type, src, poster, ratio:"9:16"|"16:9"|"1:1"|"4:5"}`.
 - `clients.items[]`: `{text, role}`. `services.items[].icon` is 1–6.

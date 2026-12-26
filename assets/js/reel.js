@@ -30,7 +30,7 @@ function cover(img, w, hgt) {
 }
 
 /** Crumpled drafts drift past; the one in focus unfolds and plays. */
-export function startReel({ items }) {
+export function startReel({ items, playLabel = 'تشغيل' }) {
   const reel = $('.reel');
   if (!reel) return;
   const track = $('.reel-track', reel);
@@ -49,7 +49,7 @@ export function startReel({ items }) {
     const [w, hgt, pad] = video.size;
     const paper = h('span', { class: 'clip-paper' }), time = h('time'), media = h('video', { loop: true, playsinline: true, preload: 'none', tabindex: -1 });
     media.muted = true;
-    const el = h('button', { class: 'clip', type: 'button', 'data-cursor': 'تشغيل', vars: { '--w': w, '--h': hgt, '--pad': pad, '--frames': FRAMES, '--frame': FRAMES - 1 }, ...(clone ? { tabindex: -1, 'aria-hidden': 'true' } : { 'aria-label': `تشغيل فيديو ${video.title}` }) },
+    const el = h('button', { class: 'clip', type: 'button', 'data-cursor': playLabel, vars: { '--w': w, '--h': hgt, '--pad': pad, '--frames': FRAMES, '--frame': FRAMES - 1 }, ...(clone ? { tabindex: -1, 'aria-hidden': 'true' } : { 'aria-label': `تشغيل فيديو ${video.title}` }) },
       paper, media, h('span', { class: 'clip-title' }, video.title, time));
     const card = { el, video, paper, time, media, frame: FRAMES - 1, shown: -1 };
     el.addEventListener('pointerenter', e => { if (e.pointerType !== 'touch') hover = card; });

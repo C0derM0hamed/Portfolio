@@ -141,9 +141,9 @@ function navigation() {
 /* ---------- pointer effects ---------- */
 const mouse = { x: 0, y: 0, tx: 0, ty: 0 };
 const cursor = { x: -100, y: -100, tx: -100, ty: -100 };
-function pointerEffects() {
+function pointerEffects(showCursor) {
   if (!MOUSE) return;
-  document.documentElement.classList.add('has-mouse');
+  if (showCursor) document.documentElement.classList.add('has-mouse');
   const ringEl = $('.cursor'), label = $('span', ringEl);
   addEventListener('pointermove', e => {
     if (e.pointerType !== 'mouse') return;
@@ -246,9 +246,9 @@ function heroEntrance() {
   $$('[data-enter]').forEach(el => enter(el, { opacity: 0, transform: 'translateY(46px)', filter: 'blur(10px)' }, { duration: 1300, delay: 950 + el.dataset.enter * 110 }));
 }
 
-export async function playIntro(brand) {
+export async function playIntro(brand, design = {}) {
   const intro = $('#intro');
-  if (REDUCED || document.documentElement.classList.contains('is-preview')) { intro.remove(); return; }
+  if (REDUCED || design.intro === false || document.documentElement.classList.contains('is-preview')) { intro.remove(); return; }
   lockScroll(true);
   const name = $('.intro-name', intro);
   name.textContent = brand.introName;
@@ -289,7 +289,7 @@ export async function playIntro(brand) {
   lockScroll(false);
 }
 
-export function startMotion() {
+export function startMotion(design = {}) {
   $$('[data-letters] .fit,[data-split] .fit').forEach(splitLetters);
   $$('[data-rise]').forEach(el => splitWords(el, true));
   $$('.about-lead').forEach(el => splitWords(el, false));
@@ -297,7 +297,7 @@ export function startMotion() {
   makeLoops();
   watchReveals();
   navigation();
-  pointerEffects();
+  pointerEffects(design.cursor !== false);
   scrollEffects();
   let timer;
   const settle = () => { fitTitles(); loops.forEach(l => { l.width = l.set.offsetWidth; }); refreshNav(); };

@@ -9,7 +9,7 @@ history.scrollRestoration = 'manual';
 
 function build(content) {
   render(content);
-  startMotion();
+  startMotion(content.design);
   startSphere(content.work);
   startReel(content.videos);
 }
@@ -25,7 +25,7 @@ async function start() {
   const content = await response.json();
   build(content);
   if (location.hash.length > 1) jump(decodeURIComponent(location.hash.slice(1)));
-  await playIntro(content.brand);
+  await playIntro(content.brand, content.design);
 }
 
 /** Dashboard preview: content arrives by postMessage (see docs/CONTRACT.md). */

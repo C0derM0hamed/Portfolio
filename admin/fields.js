@@ -8,6 +8,7 @@ import {
   SOCIAL_ICONS,
   VIDEO_RATIOS,
   getAt,
+  setAt,
   isSafeLinkUrl,
   isSafeMediaUrl,
 } from './schema.js';
@@ -233,8 +234,7 @@ function renderSectionsToggle(section, ctx) {
         checked,
         onchange: () => {
           ctx.commitChange((draft) => {
-            const parts = field.key.split('.');
-            draft[parts[0]] = { ...draft[parts[0]], [parts[1]]: input.checked };
+            setAt(draft, field.key, input.checked);
           });
         },
       });
@@ -1159,8 +1159,7 @@ export function renderSectionForm(section, ctx) {
           hint: field.hint,
           ctx,
           onChange: (nextVal) => ctx.commitChange((draft) => {
-            const parts = field.key.split('.');
-            draft[parts[0]][parts[1]] = nextVal;
+            setAt(draft, field.key, nextVal);
           }, { rerender: true }),
         })
       );
@@ -1173,9 +1172,7 @@ export function renderSectionForm(section, ctx) {
         { ...field, coalesceKey: field.key },
         val,
         (nextVal, opts = {}) => ctx.commitChange((draft) => {
-          const parts = field.key.split('.');
-          if (parts.length === 2) draft[parts[0]][parts[1]] = nextVal;
-          else if (parts.length === 3) draft[parts[0]][parts[1]][parts[2]] = nextVal;
+          setAt(draft, field.key, nextVal);
         }, opts),
         ctx
       )

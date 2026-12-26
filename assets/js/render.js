@@ -11,6 +11,22 @@ export function applyTheme(theme = {}) {
   if (theme.bg) document.querySelector('meta[name=theme-color]').content = theme.bg;
 }
 
+// Google Fonts offered in the dashboard; the two defaults are already linked in index.html
+const FONTS = { Tajawal: '', Cairo: '400..900', Almarai: '400;700;800', 'IBM Plex Sans Arabic': '400;500;600;700', 'Readex Pro': '400..700', Alexandria: '400..900', 'Noto Kufi Arabic': '400..900', Changa: '400..800',
+  Unbounded: '', Syne: '400..800', 'Space Grotesk': '400..700', Montserrat: '400..900', Oxanium: '400..800', Poppins: '500;600;700;800' };
+
+function applyFonts({ arabicFont, displayFont } = {}) {
+  const root = document.documentElement.style;
+  const known = [arabicFont, displayFont].map(name => Object.hasOwn(FONTS, name) ? name : '');
+  if (known[0]) root.setProperty('--arabic', `'${known[0]}',system-ui,sans-serif`);
+  if (known[1]) root.setProperty('--display', `'${known[1]}','${known[0] || 'Tajawal'}',system-ui,sans-serif`);
+  const extra = [...new Set(known)].filter(name => FONTS[name]);
+  if (!extra.length) return;
+  document.head.append(h('link', { rel: 'stylesheet', href: `https://fonts.googleapis.com/css2?${extra.map(name => `family=${name.replaceAll(' ', '+')}:wght@${FONTS[name]}`).join('&')}&display=swap`,
+    // titles are sized to fit, so measure them again once the font is in
+    onload: () => requestAnimationFrame(() => requestAnimationFrame(() => document.fonts.ready.then(() => dispatchEvent(new Event('resize'))))) }));
+}
+
 const button = (label, href, { style = 'solid', arrow = false, before, ...props } = {}) =>
   h('a', { href: safeUrl(href) || '#', ...props, class: `btn btn-${style} magnetic ${props.class || ''}` },
     h('span', {}, before, label, arrow && icon('i-arrow', 'arrow')));
@@ -130,6 +146,9 @@ export function render(content) {
   const links = LINKS.filter(id => sections[id] && nav[id]);
 
   applyTheme(content.theme);
+  applyFonts(content.design);
+  if (brand.logoHeight > 0) document.documentElement.style.setProperty('--logo', `${brand.logoHeight}px`);
+  if (meta.favicon) { const link = document.querySelector('link[rel=icon]'); link.removeAttribute('type'); link.href = asset(meta.favicon); }
   document.title = meta.title;
   document.querySelector('meta[name=description]').content = meta.description;
 

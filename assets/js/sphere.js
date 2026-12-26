@@ -3,10 +3,10 @@ import { openGallery } from './dialogs.js';
 
 const TURN = REDUCED ? 0 : Math.PI * 2 / 16; // radians per second
 const REST_TILT = -.22;
-const countLabel = n => n === 1 ? 'تصميم واحد' : n === 2 ? 'تصميمان' : n <= 10 ? `${n} تصاميم` : `${n} تصميمًا`;
 
 /** Designs spread over a slowly turning sphere. */
-export function startSphere({ projects: all, nextProject }) {
+export function startSphere({ projects: all, nextProject, minTiles = 15, viewLabel = 'عرض', countOne = 'تصميم واحد', countTwo = 'تصميمان', countFew = 'تصاميم', countMany = 'تصميمًا' }) {
+  const countLabel = n => n === 1 ? countOne : n === 2 ? countTwo : `${n} ${n <= 10 ? countFew : countMany}`;
   const stage = $('.sphere');
   if (!stage) return;
   const projects = all.filter(p => p.images?.length);
@@ -17,11 +17,14 @@ export function startSphere({ projects: all, nextProject }) {
   const longest = Math.max(...projects.map(p => p.images.length));
   for (let image = 0; image < longest; image++) projects.forEach((p, project) => { if (p.images[image] && picks.length < limit) picks.push({ project, image, ...p.images[image] }); });
 
+  // a handful of designs would leave the sphere bare, so they repeat
+  for (let i = 0; picks.length && picks.length < Math.min(minTiles, limit); i++) picks.push({ ...picks[i], repeat: true });
+
   const label = h('p', { class: 'sphere-label', 'aria-live': 'polite' });
   const golden = Math.PI * (3 - Math.sqrt(5));
   const tiles = picks.map((pick, i) => {
     const y = (1 - (i + .5) / picks.length * 2) * .82, r = Math.sqrt(1 - y * y); // stay clear of the poles, which never move
-    const el = h('button', { class: 'tile', type: 'button', 'data-cursor': 'عرض', 'aria-label': `${projects[pick.project].title}، التصميم ${pick.image + 1}` }, h('img', { src: asset(pick.src), alt: '', loading: 'lazy', draggable: 'false' }));
+    const el = h('button', { class: 'tile', type: 'button', 'data-cursor': viewLabel, ...(pick.repeat ? { tabindex: -1, 'aria-hidden': 'true' } : { 'aria-label': `${projects[pick.project].title}، التصميم ${pick.image + 1}` }) }, h('img', { src: asset(pick.src), alt: '', loading: 'lazy', draggable: 'false' }));
     const show = () => { label.textContent = `${projects[pick.project].title}، ${countLabel(projects[pick.project].images.length)}`; label.classList.add('on'); };
     const hide = () => label.classList.remove('on');
     el.addEventListener('pointerenter', show); el.addEventListener('pointerleave', hide);

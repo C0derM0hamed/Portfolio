@@ -1,7 +1,8 @@
 {
   "meta": {
     "title": "أديب عبدالله — Graphic Designer & Video Editor",
-    "description": "تصميم المحتوى البصري للسوشيال ميديا، الهوية البصرية، المطبوعات، ومونتاج الفيديوهات والريلز."
+    "description": "تصميم المحتوى البصري للسوشيال ميديا، الهوية البصرية، المطبوعات، ومونتاج الفيديوهات والريلز.",
+    "favicon": "assets/favicon.svg"
   },
   "theme": {
     "primary": "#59E5CA",
@@ -20,12 +21,19 @@
     "altText": "#272F6B",
     "altAccent": "#3644D3"
   },
+  "design": {
+    "arabicFont": "Tajawal",
+    "displayFont": "Unbounded",
+    "intro": true,
+    "cursor": true
+  },
   "brand": {
     "name": "أديب عبدالله",
     "logoText": "ADEEB",
     "logoImage": "assets/brand/logo-light.svg",
     "introName": "ADEEB ABDALLAH",
-    "role": "Graphic Designer & Video Editor"
+    "role": "Graphic Designer & Video Editor",
+    "logoHeight": 46
   },
   "nav": {
     "home": "الرئيسية",
@@ -167,164 +175,28 @@
     "pill": "تصاميم مختارة",
     "hint": "اسحب لتدوير التصاميم، واضغط على أي تصميم لعرض المشروع كاملًا",
     "nextProject": "المشروع التالي",
+    "viewLabel": "عرض",
+    "countOne": "تصميم واحد",
+    "countTwo": "تصميمان",
+    "countFew": "تصاميم",
+    "countMany": "تصميمًا",
+    "minTiles": 15,
     "projects": [
       {
-        "title": "هوية قهوة — نموذج",
-        "categoryEn": "BRAND IDENTITY",
+        "title": "بيتسا شيف",
+        "categoryEn": "SOCIAL MEDIA DESIGN",
         "images": [
           {
-            "src": "assets/sample/p1-1.svg",
-            "ratio": 0.8
+            "src": "uploads/pizza-chef-1.webp",
+            "ratio": 0.75
           },
           {
-            "src": "assets/sample/p1-2.svg",
-            "ratio": 0.8
+            "src": "uploads/pizza-chef-2.webp",
+            "ratio": 0.75
           },
           {
-            "src": "assets/sample/p1-3.svg",
-            "ratio": 0.8
-          },
-          {
-            "src": "assets/sample/p1-4.svg",
-            "ratio": 1
-          }
-        ]
-      },
-      {
-        "title": "حملة عطور — نموذج",
-        "categoryEn": "SOCIAL MEDIA",
-        "images": [
-          {
-            "src": "assets/sample/p2-1.svg",
-            "ratio": 0.8
-          },
-          {
-            "src": "assets/sample/p2-2.svg",
-            "ratio": 0.8
-          },
-          {
-            "src": "assets/sample/p2-3.svg",
-            "ratio": 0.8
-          }
-        ]
-      },
-      {
-        "title": "تطبيق مالي — نموذج",
-        "categoryEn": "SOCIAL MEDIA ADS",
-        "images": [
-          {
-            "src": "assets/sample/p3-1.svg",
-            "ratio": 0.8
-          },
-          {
-            "src": "assets/sample/p3-2.svg",
-            "ratio": 0.8
-          },
-          {
-            "src": "assets/sample/p3-3.svg",
-            "ratio": 0.8
-          },
-          {
-            "src": "assets/sample/p3-4.svg",
-            "ratio": 1
-          }
-        ]
-      },
-      {
-        "title": "مطعم شرقي — نموذج",
-        "categoryEn": "SOCIAL MEDIA",
-        "images": [
-          {
-            "src": "assets/sample/p4-1.svg",
-            "ratio": 0.8
-          },
-          {
-            "src": "assets/sample/p4-2.svg",
-            "ratio": 0.8
-          },
-          {
-            "src": "assets/sample/p4-3.svg",
-            "ratio": 0.8
-          }
-        ]
-      },
-      {
-        "title": "منتجات طبيعية — نموذج",
-        "categoryEn": "PRINT DESIGN",
-        "images": [
-          {
-            "src": "assets/sample/p5-1.svg",
-            "ratio": 0.8
-          },
-          {
-            "src": "assets/sample/p5-2.svg",
-            "ratio": 0.8
-          },
-          {
-            "src": "assets/sample/p5-3.svg",
-            "ratio": 0.8
-          },
-          {
-            "src": "assets/sample/p5-4.svg",
-            "ratio": 1
-          }
-        ]
-      },
-      {
-        "title": "مهرجان موسيقي — نموذج",
-        "categoryEn": "POSTER DESIGN",
-        "images": [
-          {
-            "src": "assets/sample/p6-1.svg",
-            "ratio": 0.8
-          },
-          {
-            "src": "assets/sample/p6-2.svg",
-            "ratio": 0.8
-          },
-          {
-            "src": "assets/sample/p6-3.svg",
-            "ratio": 0.8
-          }
-        ]
-      },
-      {
-        "title": "متجر رياضي — نموذج",
-        "categoryEn": "SOCIAL MEDIA ADS",
-        "images": [
-          {
-            "src": "assets/sample/p7-1.svg",
-            "ratio": 0.8
-          },
-          {
-            "src": "assets/sample/p7-2.svg",
-            "ratio": 0.8
-          },
-          {
-            "src": "assets/sample/p7-3.svg",
-            "ratio": 0.8
-          },
-          {
-            "src": "assets/sample/p7-4.svg",
-            "ratio": 1
-          }
-        ]
-      },
-      {
-        "title": "معرض أثاث — نموذج",
-        "categoryEn": "BRAND IDENTITY",
-        "images": [
-          {
-            "src": "assets/sample/p8-1.svg",
-            "ratio": 0.8
-          },
-          {
-            "src": "assets/sample/p8-2.svg",
-            "ratio": 0.8
-          },
-          {
-            "src": "assets/sample/p8-3.svg",
-            "ratio": 0.8
+            "src": "uploads/pizza-chef-3.webp",
+            "ratio": 0.75
           }
         ]
       }
@@ -334,6 +206,7 @@
     "title": "VIDEO EDITING",
     "pill": "بعض من أعمالي في المونتاج",
     "hint": "أشّر على أي فيديو حتى ينفرد، واضغط عليه لتشغيله",
+    "playLabel": "تشغيل",
     "items": [
       {
         "title": "ريل تعريفي — نموذج",

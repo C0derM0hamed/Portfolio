@@ -212,6 +212,7 @@ export const SECTIONS = [
       { key: 'brand.name', label: 'الاسم الظاهر', type: 'text', placeholder: 'أديب عبدالله' },
       { key: 'brand.logoText', label: 'نص الشعار في القائمة', type: 'text', dir: 'ltr', hint: 'يظهر عندما لا تكون هناك صورة شعار' },
       { key: 'brand.logoImage', label: 'صورة الشعار (اختيارية)', type: 'image', slug: 'logo', hint: 'إذا أضفت صورة شعار فستظهر بدل نص الشعار في الشريط العلوي' },
+      { key: 'brand.logoHeight', label: 'ارتفاع صورة الشعار (بكسل)', type: 'number', min: 20, max: 64, step: 1 },
       { key: 'brand.introName', label: 'الاسم في شاشة البداية', type: 'text', dir: 'ltr', placeholder: 'ADEEB ABDALLAH' },
       { key: 'brand.role', label: 'المسمى الوظيفي / التخصص', type: 'text', dir: 'ltr', placeholder: 'Graphic Designer & Video Editor' },
     ],
@@ -228,6 +229,15 @@ export const SECTIONS = [
       hint: t.hint,
       type: 'color',
     })),
+  },
+  {
+    id: 'design',
+    title: 'الخطوط',
+    description: 'خط النصوص العربية وخط العناوين الكبيرة والأرقام.',
+    fields: [
+      { key: 'design.arabicFont', label: 'خط النصوص العربية', type: 'select', options: ['Tajawal', 'Cairo', 'Almarai', 'IBM Plex Sans Arabic', 'Readex Pro', 'Alexandria', 'Noto Kufi Arabic', 'Changa'].map((f) => ({ value: f, label: f })) },
+      { key: 'design.displayFont', label: 'خط العناوين الإنجليزية والأرقام', type: 'select', options: ['Unbounded', 'Syne', 'Space Grotesk', 'Montserrat', 'Oxanium', 'Poppins'].map((f) => ({ value: f, label: f })) },
+    ],
   },
   {
     id: 'nav',
@@ -380,6 +390,12 @@ export const SECTIONS = [
       { key: 'work.pill', label: 'الشارة التعريفية', type: 'text' },
       { key: 'work.hint', label: 'تلميح التفاعل أسفل الكرة', type: 'text' },
       { key: 'work.nextProject', label: 'نص زر المشروع التالي', type: 'text' },
+      { key: 'work.viewLabel', label: 'كلمة المؤشر فوق التصميم', type: 'text' },
+      { key: 'work.countOne', label: 'عدد التصاميم: واحد', type: 'text' },
+      { key: 'work.countTwo', label: 'عدد التصاميم: اثنان', type: 'text' },
+      { key: 'work.countFew', label: 'عدد التصاميم: من 3 إلى 10 (بعد الرقم)', type: 'text' },
+      { key: 'work.countMany', label: 'عدد التصاميم: أكثر من 10 (بعد الرقم)', type: 'text' },
+      { key: 'work.minTiles', label: 'أقل عدد بطاقات على الكرة', type: 'number', min: 0, max: 26, step: 1, hint: 'إذا كانت التصاميم أقل من هذا العدد تتكرر لملء الكرة. اكتب 0 لإيقاف التكرار.' },
       {
         key: 'work.projects',
         label: 'المشاريع',
@@ -406,6 +422,7 @@ export const SECTIONS = [
       { key: 'videos.title', label: 'العنوان الكبير بالإنجليزية', type: 'text', dir: 'ltr' },
       { key: 'videos.pill', label: 'الشارة التعريفية', type: 'text' },
       { key: 'videos.hint', label: 'تلميح التفاعل أسفل الفيديوهات', type: 'text' },
+      { key: 'videos.playLabel', label: 'كلمة المؤشر فوق الفيديو', type: 'text' },
       {
         key: 'videos.items',
         label: 'قائمة الفيديوهات',
@@ -494,6 +511,7 @@ export const SECTIONS = [
     fields: [
       { key: 'meta.title', label: 'عنوان الموقع (Title)', type: 'text' },
       { key: 'meta.description', label: 'وصف الموقع (Meta Description)', type: 'textarea', rows: 3 },
+      { key: 'meta.favicon', label: 'أيقونة الموقع في المتصفح', type: 'image', slug: 'favicon', hint: 'صورة مربعة PNG أو SVG.' },
     ],
   },
   {
@@ -514,8 +532,15 @@ export const SECTIONS = [
       { key: 'light.work', label: 'خلفية فاتحة: الأعمال', type: 'boolean' },
       { key: 'light.videos', label: 'خلفية فاتحة: الفيديوهات', type: 'boolean' },
       { key: 'light.clients', label: 'خلفية فاتحة: آراء العملاء', type: 'boolean' },
+      { key: 'design.intro', label: 'شاشة البداية المتحركة', type: 'boolean' },
+      { key: 'design.cursor', label: 'المؤشر الدائري على الكمبيوتر', type: 'boolean' },
     ],
   },
+];
+
+const OPTIONAL_FIELDS = [
+  ['brand.logoHeight', 'number'], ['design.arabicFont', 'string'], ['design.displayFont', 'string'], ['design.intro', 'boolean'], ['design.cursor', 'boolean'],
+  ['work.viewLabel', 'string'], ['work.countOne', 'string'], ['work.countTwo', 'string'], ['work.countFew', 'string'], ['work.countMany', 'string'], ['work.minTiles', 'number'], ['videos.playLabel', 'string'],
 ];
 
 // ---------------------------------------------------------------------------
@@ -658,6 +683,13 @@ export function validateSiteShape(data) {
   for (const [k, v] of Object.entries(data?.light ?? {})) {
     if (typeof v !== 'boolean') errors.push(`light.${k} يجب أن يكون قيمة منطقية (true/false).`);
   }
+
+  // Added after the first release: checked only when present, the site has fallbacks.
+  for (const [path, type] of OPTIONAL_FIELDS) {
+    const v = getAt(data, path);
+    if (v !== undefined && (typeof v !== type || (type === 'number' && !Number.isFinite(v)))) errors.push(`الحقل ${path} غير صالح.`);
+  }
+  if (data?.meta?.favicon !== undefined) checkMedia(data.meta.favicon, 'meta.favicon');
 
   const hero = reqObj('hero', 'الواجهة الرئيسية');
   if (hero) {
