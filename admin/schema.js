@@ -2,38 +2,70 @@
 import { isValidPath } from './store.js';
 
 export const ORIGINAL_PALETTE = Object.freeze({
-  primary: '#E07C98',
-  secondary: '#F3B7C6',
-  glow: '#C9637F',
-  text: '#FFF5F1',
-  bg: '#2B1C24',
-  bgDeep: '#1E1319',
-  bgSoft: '#35232D',
-  metal1: '#8E6F7B',
-  metal2: '#C9AEB7',
-  metal3: '#F0DCE1',
-  orbitGlow: '#742C45',
+  primary: '#59E5CA',
+  secondary: '#59E5CA',
+  glow: '#3644D3',
+  text: '#F9F9F9',
+  bgTop: '#333FC0',
+  bg: '#1A2976',
+  bgDeep: '#0C1E4E',
+  bgSoft: '#272F6B',
+  metal1: '#A3ABEE',
+  metal2: '#C9CDF4',
+  metal3: '#E8EAFA',
+  orbitGlow: '#3644D3',
+  altBg: '#F9F9F9',
+  altText: '#272F6B',
+  altAccent: '#3644D3',
 });
+
+// Optional in older content and backups: the site falls back when they are missing.
+const NEW_THEME_KEYS = ['bgTop', 'altBg', 'altText', 'altAccent'];
 
 export const THEME_KEYS = [
   { key: 'primary', label: 'اللون الأساسي', hint: 'لون الأزرار الرئيسية والعناصر المميزة' },
   { key: 'secondary', label: 'اللون الثانوي', hint: 'التدرجات اللونية وحدود التركيز' },
   { key: 'glow', label: 'لون التوهج', hint: 'الظلال المضيئة وتوهج الأزرار' },
   { key: 'text', label: 'لون النص', hint: 'النصوص الأساسية على الخلفية' },
-  { key: 'bg', label: 'الخلفية الرئيسية', hint: 'لون خلفية الصفحة ونص الأزرار الصلبة' },
-  { key: 'bgDeep', label: 'الخلفية العميقة', hint: 'شاشة البداية والتدرجات الداكنة' },
+  { key: 'bgTop', label: 'بداية تدرج الخلفية', hint: 'اللون الفاتح أعلى يسار الخلفية المتدرجة' },
+  { key: 'bg', label: 'الخلفية الرئيسية', hint: 'منتصف تدرج الخلفية ونص الأزرار الصلبة' },
+  { key: 'bgDeep', label: 'الخلفية العميقة', hint: 'نهاية تدرج الخلفية وشاشة البداية' },
   { key: 'bgSoft', label: 'الخلفية الناعمة', hint: 'خلفيات البطاقات واللوحات' },
   { key: 'metal1', label: 'المعدني الداكن', hint: 'الدرجة الأولى في تدرج العناوين الكبيرة' },
   { key: 'metal2', label: 'المعدني المتوسط', hint: 'الدرجة الوسطى في تدرج العناوين' },
   { key: 'metal3', label: 'المعدني الفاتح', hint: 'الدرجة اللامعة في العناوين الكبيرة' },
   { key: 'orbitGlow', label: 'توهج المدار', hint: 'الإضاءة الخلفية في الواجهة والفيديوهات' },
+  { key: 'altBg', label: 'الخلفية الثانوية (الفاتحة)', hint: 'خلفية الأقسام الفاتحة' },
+  { key: 'altText', label: 'نص الأقسام الفاتحة', hint: 'النصوص والعناوين على الخلفية الفاتحة' },
+  { key: 'altAccent', label: 'المميز في الأقسام الفاتحة', hint: 'الأيقونات والأرقام والحدود على الخلفية الفاتحة' },
 ];
 
 export const THEME_PRESETS = [
   {
-    id: 'rose-velvet',
-    name: 'الوردي المخملي (الأصلية)',
+    id: 'adeeb-identity',
+    name: 'هوية أديب (الأصلية)',
     palette: { ...ORIGINAL_PALETTE },
+  },
+  {
+    id: 'rose-velvet',
+    name: 'الوردي المخملي',
+    palette: {
+      primary: '#E07C98',
+      secondary: '#F3B7C6',
+      glow: '#C9637F',
+      text: '#FFF5F1',
+      bg: '#2B1C24',
+      bgDeep: '#1E1319',
+      bgSoft: '#35232D',
+      metal1: '#8E6F7B',
+      metal2: '#C9AEB7',
+      metal3: '#F0DCE1',
+      orbitGlow: '#742C45',
+      bgTop: '#35232D',
+      altBg: '#F9F9F9',
+      altText: '#2B1C24',
+      altAccent: '#742C45',
+    },
   },
   {
     id: 'charcoal-gold',
@@ -50,6 +82,10 @@ export const THEME_PRESETS = [
       metal2: '#C7B6A0',
       metal3: '#EFE3D2',
       orbitGlow: '#61421C',
+      bgTop: '#2B2521',
+      altBg: '#F9F9F9',
+      altText: '#1F1B18',
+      altAccent: '#61421C',
     },
   },
   {
@@ -67,6 +103,10 @@ export const THEME_PRESETS = [
       metal2: '#A8B9CE',
       metal3: '#DCE8F5',
       orbitGlow: '#23476E',
+      bgTop: '#222E40',
+      altBg: '#F9F9F9',
+      altText: '#17202E',
+      altAccent: '#23476E',
     },
   },
   {
@@ -84,6 +124,10 @@ export const THEME_PRESETS = [
       metal2: '#A7C6BB',
       metal3: '#DCEEE7',
       orbitGlow: '#1D5642',
+      bgTop: '#20332E',
+      altBg: '#F9F9F9',
+      altText: '#162420',
+      altAccent: '#1D5642',
     },
   },
   {
@@ -101,6 +145,10 @@ export const THEME_PRESETS = [
       metal2: '#C8B0AC',
       metal3: '#EFE0DD',
       orbitGlow: '#6B2C22',
+      bgTop: '#332527',
+      altBg: '#F9F9F9',
+      altText: '#251B1C',
+      altAccent: '#6B2C22',
     },
   },
   {
@@ -118,6 +166,10 @@ export const THEME_PRESETS = [
       metal2: '#B9AED0',
       metal3: '#E7E0F4',
       orbitGlow: '#472F75',
+      bgTop: '#2D223D',
+      altBg: '#F9F9F9',
+      altText: '#20182C',
+      altAccent: '#472F75',
     },
   },
 ];
@@ -157,10 +209,10 @@ export const SECTIONS = [
     title: 'الهوية والشعار',
     description: 'الاسم والشعار ونصوص شاشة الدخول والمسمى الوظيفي.',
     fields: [
-      { key: 'brand.name', label: 'الاسم الظاهر', type: 'text', placeholder: 'محمد' },
+      { key: 'brand.name', label: 'الاسم الظاهر', type: 'text', placeholder: 'أديب عبدالله' },
       { key: 'brand.logoText', label: 'نص الشعار في القائمة', type: 'text', dir: 'ltr', hint: 'يظهر عندما لا تكون هناك صورة شعار' },
       { key: 'brand.logoImage', label: 'صورة الشعار (اختيارية)', type: 'image', slug: 'logo', hint: 'إذا أضفت صورة شعار فستظهر بدل نص الشعار في الشريط العلوي' },
-      { key: 'brand.introName', label: 'الاسم في شاشة البداية', type: 'text', dir: 'ltr', placeholder: 'MOHAMED' },
+      { key: 'brand.introName', label: 'الاسم في شاشة البداية', type: 'text', dir: 'ltr', placeholder: 'ADEEB ABDALLAH' },
       { key: 'brand.role', label: 'المسمى الوظيفي / التخصص', type: 'text', dir: 'ltr', placeholder: 'Graphic Designer & Video Editor' },
     ],
   },
@@ -447,7 +499,7 @@ export const SECTIONS = [
   {
     id: 'sections',
     title: 'إظهار/إخفاء الأقسام',
-    description: 'التحكم في ظهور أو إخفاء أقسام الموقع العام.',
+    description: 'التحكم في ظهور أقسام الموقع، واختيار الأقسام ذات الخلفية الفاتحة.',
     kind: 'sections',
     fields: [
       { key: 'sections.about', label: 'قسم من أنا (About)', type: 'boolean' },
@@ -457,6 +509,11 @@ export const SECTIONS = [
       { key: 'sections.videos', label: 'قسم الفيديوهات (Videos)', type: 'boolean' },
       { key: 'sections.clients', label: 'قسم آراء العملاء (Clients)', type: 'boolean' },
       { key: 'sections.contact', label: 'قسم التواصل (Contact)', type: 'boolean' },
+      { key: 'light.about', label: 'خلفية فاتحة: من أنا', type: 'boolean' },
+      { key: 'light.services', label: 'خلفية فاتحة: الخدمات', type: 'boolean' },
+      { key: 'light.work', label: 'خلفية فاتحة: الأعمال', type: 'boolean' },
+      { key: 'light.videos', label: 'خلفية فاتحة: الفيديوهات', type: 'boolean' },
+      { key: 'light.clients', label: 'خلفية فاتحة: آراء العملاء', type: 'boolean' },
     ],
   },
 ];
@@ -575,6 +632,7 @@ export function validateSiteShape(data) {
   const theme = reqObj('theme', 'الألوان');
   if (theme) {
     for (const t of THEME_KEYS) {
+      if (theme[t.key] === undefined && NEW_THEME_KEYS.includes(t.key)) continue;
       if (!isHex(theme[t.key])) errors.push(`اللون theme.${t.key} يجب أن يكون بصيغة #RRGGBB.`);
     }
   }
@@ -595,6 +653,10 @@ export function validateSiteShape(data) {
     for (const k of ['about', 'ribbons', 'services', 'work', 'videos', 'clients', 'contact']) {
       if (typeof sections[k] !== 'boolean') errors.push(`sections.${k} يجب أن يكون قيمة منطقية (true/false).`);
     }
+  }
+
+  for (const [k, v] of Object.entries(data?.light ?? {})) {
+    if (typeof v !== 'boolean') errors.push(`light.${k} يجب أن يكون قيمة منطقية (true/false).`);
   }
 
   const hero = reqObj('hero', 'الواجهة الرئيسية');

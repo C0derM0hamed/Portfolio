@@ -1,10 +1,12 @@
 import { h, icon, asset, safeUrl, two } from './dom.js';
 
-const THEME_VARS = { primary: '--primary', secondary: '--secondary', glow: '--glow', text: '--text', bg: '--bg', bgDeep: '--bg-deep', bgSoft: '--bg-soft', metal1: '--metal1', metal2: '--metal2', metal3: '--metal3', orbitGlow: '--orbit-glow' };
+const THEME_VARS = { primary: '--primary', secondary: '--secondary', glow: '--glow', text: '--text', bgTop: '--bg-top', bg: '--bg', bgDeep: '--bg-deep', bgSoft: '--bg-soft', metal1: '--metal1', metal2: '--metal2', metal3: '--metal3', orbitGlow: '--orbit-glow', altBg: '--alt-bg', altText: '--alt-text', altAccent: '--alt-accent' };
 
 export function applyTheme(theme = {}) {
   for (const [key, name] of Object.entries(THEME_VARS)) {
-    if (/^#[0-9a-f]{6}$/i.test(theme[key] || '')) document.documentElement.style.setProperty(name, theme[key]);
+    // a palette saved before the gradient existed has no bgTop: keep its background flat
+    const color = theme[key] || (key === 'bgTop' ? theme.bg : '');
+    if (/^#[0-9a-f]{6}$/i.test(color || '')) document.documentElement.style.setProperty(name, color);
   }
   if (theme.bg) document.querySelector('meta[name=theme-color]').content = theme.bg;
 }
@@ -140,6 +142,10 @@ export function render(content) {
     h('div', { class: 'drawer', id: 'drawer' },
       links.map((id, i) => h('a', { href: `#${id}`, 'data-link': id, vars: { '--i': i } }, h('small', {}, two(i + 1)), nav[id])),
       sections.contact && button(nav.cta, '#contact', { arrow: true })),
-    h('main', {}, hero(site), ...Object.entries({ about, ribbons, services, work, videos, clients, contact }).filter(([id]) => sections[id]).map(([, build]) => build(site))),
+    h('main', {}, hero(site), ...Object.entries({ about, ribbons, services, work, videos, clients, contact }).filter(([id]) => sections[id]).map(([id, build]) => {
+      const el = build(site);
+      if (content.light?.[id]) el.classList.add('light');
+      return el;
+    })),
     h('footer', { class: 'footer' }, h('div', { class: 'wrap' }, h('span', {}, `© ${new Date().getFullYear()} ${footer.text}`), h('a', { href: '#home' }, footer.toTop, icon('i-up')))));
 }

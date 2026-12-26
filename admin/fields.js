@@ -132,7 +132,7 @@ function renderThemeSection(section, ctx) {
       const val = String(theme[key] || '#000000').toUpperCase();
       const pickerId = uid('clr');
       const hexId = uid('hex');
-      const errEl = h('p', { class: 'field-error', hidden: true }, 'أدخل كود لون بصيغة #RRGGBB (مثل #E07C98).');
+      const errEl = h('p', { class: 'field-error', hidden: true }, 'أدخل كود لون بصيغة #RRGGBB (مثل #59E5CA).');
 
       const picker = h('input', {
         id: pickerId,
@@ -234,7 +234,7 @@ function renderSectionsToggle(section, ctx) {
         onchange: () => {
           ctx.commitChange((draft) => {
             const parts = field.key.split('.');
-            draft[parts[0]][parts[1]] = input.checked;
+            draft[parts[0]] = { ...draft[parts[0]], [parts[1]]: input.checked };
           });
         },
       });

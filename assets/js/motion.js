@@ -254,6 +254,10 @@ export async function playIntro(brand) {
   name.textContent = brand.introName;
   splitLetters(name);
   name.append(h('span', { class: 'char dot' }, '.'));
+  document.fonts.ready.then(() => {
+    const over = name.scrollWidth / name.clientWidth;
+    if (over > 1) name.style.fontSize = `${parseFloat(getComputedStyle(name).fontSize) / over * .98}px`;
+  });
   $('.intro-role', intro).textContent = brand.role;
   $$('.char', intro).forEach((c, i) => enter(c, { opacity: 0, transform: 'translateY(115%)' }, { duration: 900, delay: 100 + i * 40 }));
   enter($('.intro-role', intro), { opacity: 0, transform: 'translateY(12px)' }, { duration: 900, delay: 650 });

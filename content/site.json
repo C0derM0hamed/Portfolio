@@ -1,26 +1,30 @@
 {
   "meta": {
-    "title": "محمد — Graphic Designer & Video Editor",
+    "title": "أديب عبدالله — Graphic Designer & Video Editor",
     "description": "تصميم المحتوى البصري للسوشيال ميديا، الهوية البصرية، المطبوعات، ومونتاج الفيديوهات والريلز."
   },
   "theme": {
-    "primary": "#E07C98",
-    "secondary": "#F3B7C6",
-    "glow": "#C9637F",
-    "text": "#FFF5F1",
-    "bg": "#2B1C24",
-    "bgDeep": "#1E1319",
-    "bgSoft": "#35232D",
-    "metal1": "#8E6F7B",
-    "metal2": "#C9AEB7",
-    "metal3": "#F0DCE1",
-    "orbitGlow": "#742C45"
+    "primary": "#59E5CA",
+    "secondary": "#59E5CA",
+    "glow": "#3644D3",
+    "text": "#F9F9F9",
+    "bgTop": "#333FC0",
+    "bg": "#1A2976",
+    "bgDeep": "#0C1E4E",
+    "bgSoft": "#272F6B",
+    "metal1": "#A3ABEE",
+    "metal2": "#C9CDF4",
+    "metal3": "#E8EAFA",
+    "orbitGlow": "#3644D3",
+    "altBg": "#F9F9F9",
+    "altText": "#272F6B",
+    "altAccent": "#3644D3"
   },
   "brand": {
-    "name": "محمد",
-    "logoText": "MOHAMED",
-    "logoImage": "",
-    "introName": "MOHAMED",
+    "name": "أديب عبدالله",
+    "logoText": "ADEEB",
+    "logoImage": "assets/brand/logo-light.svg",
+    "introName": "ADEEB ABDALLAH",
     "role": "Graphic Designer & Video Editor"
   },
   "nav": {
@@ -41,10 +45,17 @@
     "clients": true,
     "contact": true
   },
+  "light": {
+    "about": false,
+    "services": true,
+    "work": false,
+    "videos": false,
+    "clients": true
+  },
   "hero": {
     "word": "PORTFOLIO",
     "wordMobileBreak": 4,
-    "hello": "مرحبًا، أنا محمد",
+    "hello": "مرحبًا، أنا أديب عبدالله",
     "lead": "أحوّل الأفكار إلى تصاميم تنبض بالإبداع، واللحظات إلى قصص تستحق المشاهدة.",
     "primaryBtn": "شوف أعمالي",
     "secondaryBtn": "تواصل معي",
@@ -54,7 +65,7 @@
   },
   "about": {
     "title": "ABOUT ME",
-    "pill": "مين محمد؟",
+    "pill": "مين أديب؟",
     "lead": "أعمل في تصميم الجرافيك ومونتاج الفيديو، بشغف لتحويل الأفكار إلى تصاميم إبداعية وقصص بصرية تترك أثرًا.",
     "paragraphs": [
       "أتخصص في تصميم المحتوى البصري للسوشيال ميديا، وصناعة التصاميم المميزة، ومونتاج الفيديوهات بأسلوب عصري وجذاب يمنح كل مشروع هويته الخاصة.",
@@ -416,7 +427,7 @@
     ]
   },
   "footer": {
-    "text": "محمد — Graphic Designer & Video Editor",
+    "text": "أديب عبدالله — Graphic Designer & Video Editor",
     "toTop": "العودة للأعلى"
   }
 }
