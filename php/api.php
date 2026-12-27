@@ -16,6 +16,7 @@ const SESSION = 12 * 3600;
 const COOKIE = '__Host-admin';
 const EXTENSIONS = ['webp', 'png', 'jpg', 'jpeg', 'gif', 'svg', 'avif', 'mp4', 'webm', 'woff2', 'woff', 'ttf', 'otf'];
 const MAX_MESSAGES = 500;
+const NOTIFY_EMAIL = 'studio@adeeb.info'; // until one is saved in the dashboard; same as assets/js/defaults.js
 const MESSAGES_PER_HOUR = 6; // from one visitor
 
 define('ROOT', dirname(__DIR__));
@@ -198,6 +199,24 @@ function receiveMessage(): void
     });
     changeMessages(fn($all) => array_slice([$message, ...$all], 0, MAX_MESSAGES));
     reply(['ok' => true], 201);
+    // The visitor does not wait for the mail server, and a mail problem never loses the message.
+    if (function_exists('litespeed_finish_request')) litespeed_finish_request();
+    elseif (function_exists('fastcgi_finish_request')) fastcgi_finish_request();
+    try { emailMessage($message); } catch (Throwable $e) { error_log((string) $e); }
+}
+
+function emailMessage(array $m): void
+{
+    $to = json_decode((string) @file_get_contents(ROOT . '/' . CONTENT_PATH))->contact->notifyEmail ?? NOTIFY_EMAIL;
+    if (!is_string($to) || !filter_var($to, FILTER_VALIDATE_EMAIL)) return;
+    $host = preg_replace('~^www\.~', '', strtolower($_SERVER['SERVER_NAME'] ?? ''));
+    if (!preg_match('~^[a-z0-9-]+(\.[a-z0-9-]+)+$~D', $host)) $host = 'localhost.localdomain';
+    $encode = fn(string $s): string => '=?UTF-8?B?' . base64_encode($s) . '?=';
+    $name = mb_substr(preg_replace('~[\p{C}\s]+~u', ' ', $m['name']) ?? '', 0, 40);
+    $headers = ['From' => $encode('موقع أديب') . " <noreply@$host>", 'MIME-Version' => '1.0', 'Content-Type' => 'text/plain; charset=UTF-8', 'Content-Transfer-Encoding' => 'base64'];
+    if (filter_var($m['reply'], FILTER_VALIDATE_EMAIL)) $headers['Reply-To'] = $m['reply'];
+    $body = "الاسم: {$m['name']}\nللرد: {$m['reply']}\n\n{$m['message']}\n\n--\nرسالة من صندوق التواصل في الموقع. كل الرسائل: https://$host/admin/";
+    if (!mail($to, $encode("رسالة جديدة: $name"), chunk_split(base64_encode($body)), $headers)) throw new RuntimeException('Message e-mail was not accepted');
 }
 
 /** {read: true} marks everything as read; {delete: id} removes one message. */

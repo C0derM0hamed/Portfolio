@@ -26,11 +26,11 @@ const DEFAULTS = {
   light: { about: false, services: true, work: false, logos: true, reports: false, videos: false, partners: true, clients: true },
   nav: { logos: 'الشعارات', reports: 'التقارير' },
   design: { customFonts: [] },
-  logos: { title: 'LOGOS', pill: 'أعمال الشعارات', nextProject: 'الشعار التالي', items: [] },
+  logos: { title: 'LOGOS', pill: 'أعمال الشعارات', hint: 'اضغط على أي شعار لعرض الهوية كاملة', nextProject: 'الشعار التالي', items: [] },
   reports: { title: 'REPORTS', pill: 'تصاميم التقارير', hint: 'اضغط على أي تقرير وتصفّحه مثل الدفتر', openLabel: 'تصفّح', items: [] },
   partners: { title: 'PARTNERS', pill: 'شركاء النجاح', logos: [] },
   contact: {
-    whatsapp: '', whatsappText: '',
+    whatsapp: '', whatsappText: '', notifyEmail: 'studio@adeeb.info', // same fallback as php/api.php
     form: {
       show: true, title: 'أرسل لي رسالة', name: 'الاسم', reply: 'رقم الجوال أو البريد الإلكتروني', message: 'اكتب رسالتك هنا',
       button: 'إرسال الرسالة', sent: 'وصلت رسالتك، سأرد عليك قريبًا.',

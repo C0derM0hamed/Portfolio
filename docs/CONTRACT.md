@@ -18,7 +18,8 @@ The committed file is the schema by example. Asset paths are relative to the sit
 - `clients.items[]`: `{text, role}`. `services.items[].icon` is 1–6.
 - Settings added later have defaults in `assets/js/defaults.js`; the site and the dashboard both pass content through `withDefaults()`, so deploying new code never requires rewriting the live `site.json`.
 - `logos.items[]` and `reports.items[]` have the shape of `work.projects[]`; a report also has `direction: "rtl"|"ltr"` and its images are its pages. `partners.logos[]`: `{src, ratio}`.
-- `theme.title/number/altTitle/altNumber`: title and number colours on dark/light sections. `design.customFonts[]`: `{name, weight, src}`; files with the same name are weights of one font.
+- `theme.title/number/altTitle/altNumber`: title and number colours on dark/light sections. `design.customFonts[]`: `{name, weight, src, size?}`, scaled automatically to the height of the default font, then by `size` percent; files with the same name are weights of one font.
+- `contact.notifyEmail`: each contact message is also mailed here by `php/api.php` (empty = off; the same default is in `defaults.js` and `api.php`).
 - `contact.form` texts of the contact box. Messages are stored by `php/api.php` in `portfolio-data/messages.json`, outside the public folder: `POST api/message` (public, 6 per hour per visitor), `GET/POST api/messages` (login).
 - `contact.socials[].icon`: instagram | whatsapp | facebook | behance | linkedin | youtube | tiktok | x | email | link.
 

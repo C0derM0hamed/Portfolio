@@ -1,4 +1,4 @@
-import { h, icon, asset, safeUrl, two } from './dom.js';
+import { h, icon, asset, safeUrl, two, clamp } from './dom.js';
 import { sectionOrder, themeDefaults, whatsappLink, withDefaults } from './defaults.js';
 
 const THEME_VARS = { primary: '--primary', secondary: '--secondary', glow: '--glow', text: '--text', bgTop: '--bg-top', bg: '--bg', bgDeep: '--bg-deep', bgSoft: '--bg-soft', title: '--title', number: '--number', orbitGlow: '--orbit-glow', altBg: '--alt-bg', altText: '--alt-text', altAccent: '--alt-accent', altTitle: '--alt-title', altNumber: '--alt-number' };
@@ -19,22 +19,37 @@ const FONTS = { Tajawal: '', Cairo: '400..900', Almarai: '400;700;800', 'IBM Ple
 
 const refit = () => requestAnimationFrame(() => requestAnimationFrame(() => document.fonts.ready.then(() => dispatchEvent(new Event('resize')))));
 
+/** Some fonts are drawn much smaller than others at the same size. Returns the scale that makes
+ *  this one as tall as the site's default font (letters 0.76em high). */
+async function naturalScale(src) {
+  const name = `measure-${Math.random().toString(36).slice(2)}`, face = new FontFace(name, `url(${JSON.stringify(src)})`);
+  await face.load();
+  document.fonts.add(face);
+  const g = document.createElement('canvas').getContext('2d');
+  const tall = (letter, families) => { g.font = `200px ${families}`; const m = g.measureText(letter); return [m.actualBoundingBoxAscent, m.width]; };
+  // a letter the font lacks measures the same as the fallback alone
+  const letter = ['ا', 'H'].find(l => String(tall(l, `"${name}",monospace`)) !== String(tall(l, 'monospace')));
+  const height = letter ? tall(letter, `"${name}",monospace`)[0] / 200 : 0;
+  document.fonts.delete(face);
+  return height > 0 ? clamp(.76 / height, .7, 2.2) : 1;
+}
+/** `size` is the percentage picked in the dashboard, on top of the natural scale. */
+async function loadOwnFont(name, files) {
+  const scale = await naturalScale(files[0].src).catch(() => 1);
+  const rules = files.map(({ src, weight, size }) => `@font-face{font-family:"${name}";src:url(${JSON.stringify(src)});font-weight:${files.length > 1 ? +weight || 400 : '100 900'};font-display:swap;size-adjust:${Math.round(scale * clamp(+size || 100, 50, 200))}%}`);
+  document.head.append(h('style', {}, rules.join('')));
+  await Promise.allSettled(files.map(({ weight }) => document.fonts.load(`${+weight || 400} 16px "${name}"`, 'اA')));
+}
+
 function applyFonts({ arabicFont, displayFont, customFonts = [] } = {}) {
   const root = document.documentElement.style;
   // Uploaded fonts. A family with one file uses it for every weight instead of a faked bold.
   const own = {};
   for (const file of customFonts) {
     const src = asset(file.src), name = String(file.name || '').replace(/["'\\\n]/g, '').trim();
-    if (src && name) (own[name] ||= []).push({ src, weight: file.weight });
+    if (src && name) (own[name] ||= []).push({ src: new URL(src, location.href).href, weight: file.weight, size: file.size });
   }
-  for (const name of new Set([arabicFont, displayFont])) {
-    const files = own[name] || [];
-    Promise.allSettled(files.map(({ src, weight }) => {
-      const face = new FontFace(name, `url(${JSON.stringify(new URL(src, location.href).href)})`, { weight: files.length > 1 ? String(weight || 400) : '100 900', display: 'swap' });
-      document.fonts.add(face);
-      return face.load();
-    })).then(() => files.length && refit());
-  }
+  for (const name of new Set([arabicFont, displayFont])) if (own[name]) loadOwnFont(name, own[name]).then(refit);
   const known = [arabicFont, displayFont].map(name => Object.hasOwn(FONTS, name) || own[name] ? name : '');
   if (known[0]) root.setProperty('--arabic', `'${known[0]}','Tajawal',system-ui,sans-serif`);
   if (known[1]) root.setProperty('--display', `'${known[1]}','${known[0] || 'Tajawal'}',system-ui,sans-serif`);
@@ -142,11 +157,7 @@ const clients = ({ clients: c }) => section('clients', heading(c.title, c.pill, 
     c.items.map(q => h('article', { class: 'quote' }, h('div', {}, icon('i-quote'), h('p', {}, q.text), q.role && h('span', {}, q.role)))))));
 
 const logos = ({ logos: c }) => section('logos', heading(c.title, c.pill),
-  h('div', { class: 'wrap' }, h('div', { class: 'logo-wall', 'data-stagger': 70 }, c.items.map((item, i) => {
-    const cover = item.images[0], ratio = Math.min(2.2, Math.max(.6, +cover.ratio || 1));
-    return h('button', { class: 'logo-tile', type: 'button', 'data-logo': i, 'data-reveal': 'up', vars: { '--r': ratio } },
-      h('span', { class: 'logo-art' }, h('img', { src: asset(cover.src), alt: '', loading: 'lazy' })), h('strong', {}, item.title), item.categoryEn && h('span', { class: 'latin-label' }, item.categoryEn));
-  }))));
+  h('div', { class: 'reel', 'data-reveal': 'fade', role: 'group', 'aria-label': c.title }, h('div', { class: 'reel-track' })), h('p', { class: 'hint', 'data-reveal': 'fade' }, c.hint));
 
 const reports = ({ reports: c }) => section('reports', heading(c.title, c.pill),
   h('div', { class: 'wrap' }, h('div', { class: 'shelf', 'data-stagger': 110 }, c.items.map((item, i) => {
@@ -156,9 +167,14 @@ const reports = ({ reports: c }) => section('reports', heading(c.title, c.pill),
       h('strong', {}, item.title), item.categoryEn && h('span', { class: 'latin-label' }, item.categoryEn));
   })), h('p', { class: 'hint', 'data-reveal': 'fade' }, c.hint)));
 
-const partners = ({ partners: c }) => section('partners', heading(c.title, c.pill, .86, 170),
-  h('div', { class: 'partner-row', 'data-reveal': 'fade' }, h('div', { class: 'track', 'data-loop': 40, 'data-calm': true },
-    c.logos.map((logo, i) => h('div', { class: 'partner' }, h('img', { src: asset(logo.src), alt: `شريك نجاح ${i + 1}`, draggable: 'false' }))))));
+/** Two rows moving in opposite directions; a short list fills both rows, starting at a different logo. */
+const partners = ({ partners: c }) => {
+  const all = c.logos.map((logo, i) => ({ ...logo, i })), half = Math.ceil(all.length / 2), split = all.length >= 8;
+  const rows = split ? [all.slice(0, half), all.slice(half)] : [all, [...all.slice(half), ...all.slice(0, half)]];
+  return section('partners', heading(c.title, c.pill, .86, 170), rows.map((row, n) =>
+    h('div', { class: 'partner-row', 'data-reveal': 'fade', 'aria-hidden': n && !split ? 'true' : null }, h('div', { class: 'track', 'data-loop': n ? -40 : 40, 'data-calm': true },
+      row.map(logo => h('div', { class: 'partner', 'data-src': logo.src }, h('img', { src: asset(logo.src), alt: `شريك نجاح ${logo.i + 1}`, draggable: 'false' })))))));
+};
 
 function contactForm({ form: c }) {
   const field = (tag, name, label, props) => h('label', { class: tag === 'textarea' ? 'wide' : '' }, h('span', {}, label), h(tag, { name, required: true, ...props }));

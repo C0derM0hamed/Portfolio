@@ -800,7 +800,11 @@ function renderFontsField(field, ctx) {
           design.customFonts[idx].name = value;
           for (const key of ['arabicFont', 'displayFont']) if (design[key] === old && !design.customFonts.some((f) => f.name === old)) design[key] = value;
         }, opts), ctx),
-        renderPrimitiveField({ label: 'الوزن', type: 'select', options: FONT_WEIGHTS }, font.weight, (value) => ctx.commitChange((draft) => { draft.design.customFonts[idx].weight = Number(value); }), ctx)
+        renderPrimitiveField({ label: 'الوزن', type: 'select', options: FONT_WEIGHTS }, font.weight, (value) => ctx.commitChange((draft) => { draft.design.customFonts[idx].weight = Number(value); }), ctx),
+        renderPrimitiveField({ label: 'حجم الخط %', type: 'number', min: 50, max: 200, step: 5, hint: '100 هو الحجم المعتاد. كبّر الرقم لتكبير الكتابة.', coalesceKey: `font-size.${idx}` }, font.size ?? 100, (value, opts) => ctx.commitChange((draft) => {
+          const all = draft.design.customFonts;
+          for (const f of all) if (f.name === all[idx].name) f.size = value; // the weights of one font share a size
+        }, opts), ctx)
       ),
       h('button', { type: 'button', class: 'btn btn-ghost btn-sm is-danger', onclick: () => ctx.commitChange((draft) => {
         const { design } = draft, [gone] = design.customFonts.splice(idx, 1);

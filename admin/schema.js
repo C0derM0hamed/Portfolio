@@ -417,7 +417,7 @@ export const SECTIONS = [
   {
     id: 'logos',
     title: 'الشعارات',
-    description: 'أعمال تصميم الشعارات. يظهر القسم في الموقع بعد إضافة أول شعار.',
+    description: 'أعمال الشعارات والهويات، تتحرك مثل شريط الفيديوهات. يظهر القسم في الموقع بعد إضافة أول شعار.',
     previewSectionId: 'logos',
     fields: [
       { key: 'logos.title', label: 'العنوان بالإنجليزية', type: 'text', dir: 'ltr', half: true },
@@ -434,10 +434,11 @@ export const SECTIONS = [
         fields: [
           { key: 'title', label: 'اسم الشعار', type: 'text', half: true },
           { key: 'categoryEn', label: 'التصنيف بالإنجليزية', type: 'text', dir: 'ltr', placeholder: 'LOGO DESIGN', half: true },
-          { key: 'images', label: 'صور الشعار (أول صورة تظهر في القسم، والباقي عند فتحه)', type: 'project-images', slug: 'logo' },
+          { key: 'images', label: 'صور الشعار (الأولى هي الصورة الأساسية، وبعدها صفحات الهوية بالترتيب، أي عدد)', type: 'project-images', slug: 'logo' },
         ],
       },
-      { key: 'logos.nextProject', label: 'نص زر الشعار التالي', type: 'text' },
+      { key: 'logos.hint', label: 'تلميح أسفل الشعارات', type: 'text', half: true },
+      { key: 'logos.nextProject', label: 'نص زر الشعار التالي', type: 'text', half: true },
     ],
   },
   {
@@ -500,7 +501,7 @@ export const SECTIONS = [
   {
     id: 'partners',
     title: 'شركاء النجاح',
-    description: 'شعارات الجهات التي عملت معها، تتحرك في شريط. يظهر القسم بعد إضافة أول شعار.',
+    description: 'شعارات الجهات التي عملت معها، تتحرك في سطرين متعاكسين. يظهر القسم بعد إضافة أول شعار.',
     previewSectionId: 'partners',
     fields: [
       { key: 'partners.title', label: 'العنوان بالإنجليزية', type: 'text', dir: 'ltr', half: true },
@@ -544,6 +545,7 @@ export const SECTIONS = [
       { key: 'contact.lead', label: 'الفقرة التوضيحية', type: 'textarea', rows: 3 },
       { key: 'contact.whatsapp', label: 'رقم واتساب مع رمز الدولة', type: 'text', dir: 'ltr', placeholder: '9725XXXXXXXX', hint: 'يفتح زر الواتساب الأخضر محادثة على هذا الرقم. بدون رقم ينقل الزائر إلى صندوق التواصل.', half: true },
       { key: 'contact.whatsappText', label: 'رسالة واتساب الجاهزة (اختيارية)', type: 'text', half: true },
+      { key: 'contact.notifyEmail', label: 'البريد الذي تصله رسائل صندوق التواصل', type: 'text', dir: 'ltr', placeholder: 'name@example.com', hint: 'كل رسالة تصل إلى هذا البريد وتبقى نسخة منها في قسم الرسائل. اتركه فارغًا لإيقاف الإرسال إلى البريد.' },
       { key: 'contact.button.label', label: 'نص زر التواصل الرئيسي', type: 'text', half: true },
       { key: 'contact.button.url', label: 'رابط زر التواصل الرئيسي', type: 'url', dir: 'ltr', placeholder: 'https://www.instagram.com/', half: true },
       {
@@ -622,7 +624,7 @@ const OPTIONAL_FIELDS = [
   ['brand.logoHeight', 'number'], ['design.arabicFont', 'string'], ['design.displayFont', 'string'], ['design.intro', 'boolean'], ['design.cursor', 'boolean'],
   ['work.viewLabel', 'string'], ['work.countOne', 'string'], ['work.countTwo', 'string'], ['work.countFew', 'string'], ['work.countMany', 'string'], ['work.minTiles', 'number'], ['videos.playLabel', 'string'],
   ['nav.logos', 'string'], ['nav.reports', 'string'], ['sections.logos', 'boolean'], ['sections.reports', 'boolean'], ['sections.partners', 'boolean'],
-  ['logos.title', 'string'], ['logos.pill', 'string'], ['logos.nextProject', 'string'], ['reports.title', 'string'], ['reports.pill', 'string'], ['reports.hint', 'string'], ['reports.openLabel', 'string'],
+  ['logos.title', 'string'], ['logos.pill', 'string'], ['logos.nextProject', 'string'], ['logos.hint', 'string'], ['contact.notifyEmail', 'string'], ['reports.title', 'string'], ['reports.pill', 'string'], ['reports.hint', 'string'], ['reports.openLabel', 'string'],
   ['partners.title', 'string'], ['partners.pill', 'string'], ['contact.whatsapp', 'string'], ['contact.whatsappText', 'string'], ['contact.form.show', 'boolean'],
   ...['title', 'name', 'reply', 'message', 'button', 'sent'].map((k) => [`contact.form.${k}`, 'string']),
 ];
@@ -668,6 +670,8 @@ export function isSafeLinkUrl(value) {
     return false;
   }
 }
+
+export const isEmailOrEmpty = (value) => !value || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 
 /** Media URL field accepts https:// URLs or safe local site-root paths (assets/, uploads/). */
 export function isSafeMediaUrl(value) {
@@ -902,6 +906,7 @@ export function validateSiteShape(data) {
       checkLink(contact.button.url, 'contact.button.url');
     }
     checkSocials(contact.socials, 'contact.socials');
+    if (!isEmailOrEmpty(contact.notifyEmail)) errors.push('البريد الذي تصله رسائل صندوق التواصل غير صحيح.');
   }
 
   const footer = reqObj('footer', 'الفوتر');

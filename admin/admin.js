@@ -14,6 +14,7 @@ import {
   listMedia,
   validateSiteShape,
   isSafeLinkUrl,
+  isEmailOrEmpty,
   isSafeMediaUrl,
 } from './schema.js';
 import { renderSectionForm } from './fields.js';
@@ -501,6 +502,7 @@ function mapStoreError(err) {
 
 function validateBeforeSave(content) {
   const problems = [];
+  if (!isEmailOrEmpty(content?.contact?.notifyEmail)) problems.push('البريد الذي تصله رسائل صندوق التواصل غير صحيح.');
   if (!isSafeLinkUrl(content?.contact?.button?.url)) {
     problems.push('رابط زر التواصل الرئيسي غير صالح.');
   }

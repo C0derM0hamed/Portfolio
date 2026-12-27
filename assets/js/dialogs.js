@@ -1,5 +1,6 @@
 import { $, h, icon, asset, two, lockScroll, REDUCED } from './dom.js';
 import { enter } from './motion.js';
+import { cardFor, loadImage, matchCard } from './logo-card.js';
 
 /** Full-screen dialog shell: focus trap, Escape, focus return. */
 export function openDialog(el, { onClose, onKey, open = 500, shut = 380 } = {}) {
@@ -38,7 +39,10 @@ export function openGallery(projects, project, image, nextLabel) {
   const show = direction => {
     const p = projects[project], n = p.images.length;
     count.textContent = `${two(image + 1)} / ${two(n)}`;
-    picture.src = asset(p.images[image].src);
+    const src = picture.src = asset(p.images[image].src);
+    picture.style.cssText = '';
+    // a logo on a transparent background gets a card it can be read on
+    loadImage(src).then(img => { const card = cardFor(img); if (card.clear && picture.getAttribute('src') === src) picture.style.cssText = `background:${card.color};padding:clamp(18px,5vw,70px)`; }).catch(() => {});
     picture.alt = `${p.title} — صورة ${image + 1}`;
     [...thumbs.children].forEach((t, i) => t.classList.toggle('on', i === image));
     thumbs.children[image]?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: REDUCED ? 'auto' : 'smooth' });
@@ -49,6 +53,7 @@ export function openGallery(projects, project, image, nextLabel) {
     enter(title.closest('.gallery-meta'), { opacity: 0, transform: 'translateY(16px)' }, { duration: 700 });
     number.textContent = two(project + 1); title.textContent = p.title; category.textContent = p.categoryEn || '';
     thumbs.replaceChildren(...p.images.map((img, i) => h('button', { type: 'button', 'aria-label': `صورة ${i + 1}`, onclick: () => { const d = i > image ? 1 : -1; image = i; show(d); } }, h('img', { src: asset(img.src), alt: '' }))));
+    [...thumbs.children].forEach((t, i) => matchCard(t, p.images[i].src));
   };
   const step = d => { const n = projects[project].images.length; if (n > 1) { image = (image + d + n) % n; show(d); } };
 
