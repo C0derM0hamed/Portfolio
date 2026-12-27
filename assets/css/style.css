@@ -273,8 +273,13 @@ noscript{display:block;padding:40vh 20px;text-align:center}
 .report strong{display:block;margin-top:14px;font-size:17px;line-height:1.5}
 
 /* ---------- reports ---------- */
-.shelf{display:flex;flex-wrap:wrap;justify-content:center;gap:clamp(34px,5vw,76px) clamp(28px,4.5vw,70px)}
-.report{width:min(calc(var(--r)*clamp(270px,28vw,380px)),80vw);text-align:right}
+/* one moving row, however many reports there are */
+.report-row{position:relative;direction:ltr;overflow:hidden;padding:34px 0 40px;cursor:grab;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.report-row .set{display:flex;align-items:flex-start}
+.report{flex:none;direction:rtl;width:min(calc(var(--r)*clamp(270px,28vw,380px)),80vw);margin-inline:clamp(14px,2.2vw,34px);text-align:right}
+.report img{pointer-events:none}
+.report:focus-visible{outline-offset:10px}
+.row-steps{display:flex;justify-content:center;gap:14px;margin-bottom:24px}
 .report-book{position:relative;display:block;aspect-ratio:var(--r);perspective:1400px;transition:transform .8s var(--out)}
 .report-book::before,.report-book::after{content:"";position:absolute;inset:0;border-radius:4px;background:#fff;box-shadow:0 30px 60px -24px rgb(0 0 0/.55)}
 .report-book::before{transform:translate(-9px,7px);background:#dfe2ee}
@@ -287,7 +292,6 @@ noscript{display:block;padding:40vh 20px;text-align:center}
 .report:hover .report-inside~.report-cover,.report:focus-visible .report-inside~.report-cover{transform:rotateY(34deg)}
 .report.ltr:hover .report-inside~.report-cover,.report.ltr:focus-visible .report-inside~.report-cover{transform:rotateY(-34deg)}
 .report strong{margin-top:24px}
-.shelf+.hint{margin-top:44px}
 
 /* the open book */
 .book-stage{flex:1;display:grid;place-items:center;min-height:0;margin:4px var(--gutter);touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none;cursor:grab}

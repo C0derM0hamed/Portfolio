@@ -160,12 +160,14 @@ const logos = ({ logos: c }) => section('logos', heading(c.title, c.pill),
   h('div', { class: 'reel', 'data-reveal': 'fade', role: 'group', 'aria-label': c.title }, h('div', { class: 'reel-track' })), h('p', { class: 'hint', 'data-reveal': 'fade' }, c.hint));
 
 const reports = ({ reports: c }) => section('reports', heading(c.title, c.pill),
-  h('div', { class: 'wrap' }, h('div', { class: 'shelf', 'data-stagger': 110 }, c.items.map((item, i) => {
+  h('div', { class: 'report-row', 'data-reveal': 'fade', role: 'group', 'aria-label': c.title }, h('div', { class: 'track', 'data-loop': -45, 'data-calm': true, 'data-hold': true }, c.items.map((item, i) => {
     const ratio = Math.min(1.8, Math.max(.5, +item.images[0].ratio || .7)), side = item.direction === 'ltr' ? 'ltr' : 'rtl';
-    return h('button', { class: `report ${side}`, type: 'button', 'data-report': i, 'data-reveal': 'up', 'data-cursor': c.openLabel, vars: { '--r': ratio } },
+    return h('button', { class: `report ${side}`, type: 'button', 'data-report': i, 'data-cursor': c.openLabel, 'aria-label': `${c.openLabel} ${item.title || `تقرير ${i + 1}`}`, vars: { '--r': ratio } },
       h('span', { class: 'report-book' }, item.images[1] && h('img', { class: 'report-inside', src: asset(item.images[1].src), alt: '', loading: 'lazy' }), h('img', { class: 'report-cover', src: asset(item.images[0].src), alt: '', loading: 'lazy' })),
       h('strong', {}, item.title), item.categoryEn && h('span', { class: 'latin-label' }, item.categoryEn));
-  })), h('p', { class: 'hint', 'data-reveal': 'fade' }, c.hint)));
+  }))),
+  h('div', { class: 'row-steps' }, [['i-prev', 'التقارير على اليمين', -1], ['i-next', 'التقارير على اليسار', 1]].map(([id, label, way]) => h('button', { class: 'round', type: 'button', 'aria-label': label, 'data-step': way }, icon(id)))),
+  h('p', { class: 'hint', 'data-reveal': 'fade' }, c.hint));
 
 /** Two rows moving in opposite directions; a short list fills both rows, starting at a different logo. */
 const partners = ({ partners: c }) => {

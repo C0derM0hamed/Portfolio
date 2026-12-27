@@ -72,24 +72,53 @@ function watchReveals() {
 /* ---------- endless horizontal loops ---------- */
 const loops = [];
 function makeLoops() {
+  // repeats only fill the row: keyboards and screen readers skip them
+  const spare = el => {
+    el.setAttribute('aria-hidden', 'true');
+    [el, ...$$('button', el)].forEach(b => b.matches('button') && b.setAttribute('tabindex', '-1'));
+    return el;
+  };
   for (const track of $$('[data-loop]')) {
     const items = [...track.childNodes], set = h('div', { class: 'set' });
     set.append(...items);
     track.append(set);
     const base = [...set.children];
-    for (let n = 1; n < 12 && set.offsetWidth < innerWidth * 1.15 && set.offsetWidth; n++) set.append(...base.map(el => el.cloneNode(true)));
-    const copy = set.cloneNode(true);
-    copy.setAttribute('aria-hidden', 'true');
+    for (let n = 1; n < 12 && set.offsetWidth < innerWidth * 1.15 && set.offsetWidth; n++) set.append(...base.map(el => spare(el.cloneNode(true))));
+    const copy = spare(set.cloneNode(true));
     track.append(copy);
     const speed = +track.dataset.loop, calm = 'calm' in track.dataset;
-    const loop = { track, set, speed, calm, width: set.offsetWidth, x: speed > 0 ? -set.offsetWidth / 2 : 0, fling: 0, hover: false };
+    const loop = { track, set, speed, calm, width: set.offsetWidth, x: speed > 0 ? -set.offsetWidth / 2 : 0, fling: 0, hover: false, hold: 'hold' in track.dataset, focus: false };
     if (calm) {
       const row = track.parentElement;
       loop.drag = draggable(row, { diagonal: true, move: (dx, _, dt) => { loop.x += dx; loop.fling = dx / dt; } });
       if (MOUSE) { row.addEventListener('pointerenter', () => { loop.hover = true; }); row.addEventListener('pointerleave', () => { loop.hover = false; }); }
+      row.addEventListener('click', e => { if (loop.drag.moved()) e.stopPropagation(); }, true);
+      if (loop.hold) browse(loop, row);
     }
     loops.push(loop);
   }
+}
+/** A row of things to open: arrows, keyboard focus, and pictures that load shortly before they slide in. */
+function browse(loop, row) {
+  $$('[data-step]', row.parentElement).forEach(b => b.addEventListener('click', () => { loop.fling = b.dataset.step * Math.min(innerWidth * .8, 620) * -Math.log(.04); }));
+  row.addEventListener('focusin', ({ target }) => {
+    if (!target.matches(':focus-visible')) return;
+    row.scrollLeft = 0;
+    loop.focus = true; loop.fling = 0;
+    loop.x = innerWidth / 2 - target.offsetLeft - target.offsetWidth / 2;
+  });
+  row.addEventListener('focusout', () => { loop.focus = false; });
+  row.addEventListener('scroll', () => { row.scrollLeft = 0; }); // browsers scroll to what gets focus; the row moves itself
+  const near = new IntersectionObserver(entries => entries.forEach(({ isIntersecting, target }) => {
+    if (!isIntersecting) return;
+    near.unobserve(target);
+    $$('img', target).forEach(img => { img.loading = 'eager'; });
+  }), { root: row, rootMargin: '0px 900px' });
+  new IntersectionObserver(([entry], io) => {
+    if (!entry.isIntersecting) return;
+    io.disconnect();
+    $$('button', row).forEach(el => near.observe(el));
+  }, { rootMargin: '900px' }).observe(row);
 }
 function moveLoops(dt, scrollSpeed) {
   for (const loop of loops) {
@@ -97,7 +126,7 @@ function moveLoops(dt, scrollSpeed) {
     if (!loop.drag?.active()) {
       let speed = REDUCED ? 0 : loop.speed;
       if (!loop.calm) speed *= 1 + Math.min(Math.abs(scrollSpeed) / 500, 5);
-      if (loop.hover) speed *= .3;
+      if (loop.hover || loop.focus) speed *= loop.hold ? 0 : .3;
       loop.x += (speed + loop.fling) * dt;
       loop.fling *= .04 ** dt;
     }
