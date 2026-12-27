@@ -2,7 +2,7 @@ import { $, h, icon, asset, two, lockScroll, REDUCED } from './dom.js';
 import { enter } from './motion.js';
 
 /** Full-screen dialog shell: focus trap, Escape, focus return. */
-function openDialog(el, { onClose, onKey, open = 500, shut = 380 } = {}) {
+export function openDialog(el, { onClose, onKey, open = 500, shut = 380 } = {}) {
   const backdrop = h('div', { class: 'backdrop' });
   el.prepend(backdrop);
   const before = document.activeElement;
@@ -14,7 +14,7 @@ function openDialog(el, { onClose, onKey, open = 500, shut = 380 } = {}) {
   const keys = e => {
     if (e.key === 'Escape') { e.preventDefault(); return close(); }
     if (e.key === 'Tab') {
-      const items = [...el.querySelectorAll('button,video')].filter(b => b.offsetParent !== null), first = items[0], last = items.at(-1);
+      const items = [...el.querySelectorAll('button,video')].filter(b => b.offsetParent !== null && !b.disabled), first = items[0], last = items.at(-1);
       if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
       else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
     }
@@ -30,7 +30,7 @@ function openDialog(el, { onClose, onKey, open = 500, shut = 380 } = {}) {
 }
 
 export function openGallery(projects, project, image, nextLabel) {
-  const number = h('b', { class: 'warm-text' }), title = h('h3'), category = h('span', { class: 'latin-label' }), count = h('span', { class: 'gallery-count', 'aria-live': 'polite' });
+  const number = h('b', { class: 'num-text' }), title = h('h3'), category = h('span', { class: 'latin-label' }), count = h('span', { class: 'gallery-count', 'aria-live': 'polite' });
   const picture = h('img', { draggable: 'false' }), thumbs = h('div', { class: 'thumbs' });
   const round = (id, label, props) => h('button', { class: 'round', type: 'button', 'aria-label': label, ...props }, icon(id));
   const frame = h('div', { class: 'gallery-frame' }, picture);

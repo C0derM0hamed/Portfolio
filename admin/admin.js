@@ -11,11 +11,13 @@ import {
 import {
   SECTIONS,
   extractUploadPaths,
+  listMedia,
   validateSiteShape,
   isSafeLinkUrl,
   isSafeMediaUrl,
 } from './schema.js';
 import { renderSectionForm } from './fields.js';
+import { withDefaults } from '../assets/js/defaults.js';
 
 const PREFS_KEY = 'portfolio_admin_repo_prefs_v1';
 const LOCAL_CREDS_KEY = 'portfolio_admin_github_v1';
@@ -25,7 +27,7 @@ const MAX_UNDO = 100;
 
 const SECTION_GROUPS = [
   { title: 'التصميم', ids: ['brand', 'theme', 'design'] },
-  { title: 'الصفحة الرئيسية', ids: ['hero', 'about', 'ribbons', 'services', 'work', 'videos', 'clients', 'contact', 'footer'] },
+  { title: 'الصفحة الرئيسية', ids: ['hero', 'about', 'ribbons', 'services', 'work', 'logos', 'reports', 'videos', 'partners', 'clients', 'contact', 'footer'] },
   { title: 'الإعدادات', ids: ['nav', 'meta', 'sections'] },
 ];
 
@@ -39,6 +41,10 @@ const SECTION_ICONS = {
   services: 'i-sec-services',
   work: 'i-sec-work',
   videos: 'i-video',
+  logos: 'i-sec-logos',
+  reports: 'i-sec-reports',
+  partners: 'i-sec-partners',
+  inbox: 'i-sec-inbox',
   clients: 'i-sec-clients',
   contact: 'i-sec-contact',
   footer: 'i-sec-footer',
@@ -46,6 +52,10 @@ const SECTION_ICONS = {
   meta: 'i-sec-meta',
   sections: 'i-sec-sections',
 };
+
+// Not part of the site content: messages from the contact box, when the server collects them.
+const INBOX = { id: 'inbox', title: 'الرسائل', description: 'رسائل الزوار من صندوق التواصل. لا تحتاج إلى حفظ.' };
+const findSection = (id) => (id === 'inbox' && state.messages ? INBOX : SECTIONS.find((s) => s.id === id) || SECTIONS[0]);
 
 function getGroupedSections() {
   const byId = new Map(SECTIONS.map((s) => [s.id, s]));
@@ -65,6 +75,7 @@ function getGroupedSections() {
   for (const sec of SECTIONS) {
     if (!assigned.has(sec.id)) last.items.push(sec);
   }
+  if (state.messages) groups.unshift({ title: 'الزوار', items: [INBOX] });
   return groups.filter((g) => g.items.length > 0);
 }
 
@@ -93,6 +104,7 @@ const modalRoot = $('#modal-root');
 const state = {
   mode: 'local', // 'local' | 'cloud' | 'github'
   store: null,
+  messages: null, // contact box messages, or null when the server has none to offer
   connectionLabel: '',
   revision: '',
   savedContent: null,
@@ -214,6 +226,8 @@ function updateTopbarStatus() {
   for (const el of document.querySelectorAll('[data-action="save"]')) el.disabled = !canSave;
 }
 
+const hasNewMessages = () => Boolean(state.messages?.some((m) => !m.read));
+
 function updateSidebarNavStates() {
   const sectionsFlags = state.draft?.sections || {};
   for (const btn of appRoot.querySelectorAll('.nav-item')) {
@@ -222,9 +236,9 @@ function updateSidebarNavStates() {
     btn.setAttribute('aria-current', id === state.activeSectionId ? 'page' : 'false');
     const isHidden = Object.prototype.hasOwnProperty.call(sectionsFlags, id) && sectionsFlags[id] === false;
     btn.classList.toggle('is-hidden-section', isHidden);
-    btn.classList.toggle('is-dirty-section', isSectionDirty(id));
+    btn.classList.toggle('is-dirty-section', id === 'inbox' ? hasNewMessages() : isSectionDirty(id));
   }
-  const activeSection = SECTIONS.find((s) => s.id === state.activeSectionId) || SECTIONS[0];
+  const activeSection = findSection(state.activeSectionId);
   const mobileLabel = appRoot.querySelector('.mobile-section-label');
   if (mobileLabel && activeSection) mobileLabel.textContent = activeSection.title;
 }
@@ -493,29 +507,17 @@ function validateBeforeSave(content) {
   (content?.contact?.socials || []).forEach((s, idx) => {
     if (!isSafeLinkUrl(s?.url)) problems.push(`رابط حساب التواصل رقم ${idx + 1} غير صالح.`);
   });
+  (content?.footer?.socials || []).forEach((s, idx) => {
+    if (!isSafeLinkUrl(s?.url)) problems.push(`رابط أيقونة نهاية الصفحة رقم ${idx + 1} غير صالح.`);
+  });
   for (const [key, val] of Object.entries(content?.theme || {})) {
     if (!/^#[0-9a-f]{6}$/i.test(String(val || ''))) {
       problems.push(`قيمة اللون theme.${key} يجب أن تكون بصيغة #RRGGBB.`);
     }
   }
-  for (const [field, val] of [
-    ['brand.logoImage', content?.brand?.logoImage],
-    ['meta.favicon', content?.meta?.favicon],
-    ['hero.image', content?.hero?.image],
-    ['hero.imageMobile', content?.hero?.imageMobile],
-    ['about.image', content?.about?.image],
-  ]) {
-    if (!isSafeMediaUrl(val || '')) problems.push(`مسار الصورة ${field} غير صالح.`);
+  for (const [label, path] of listMedia(content)) {
+    if (!isSafeMediaUrl(path || '')) problems.push(`مسار الملف غير صالح: ${label}.`);
   }
-  (content?.work?.projects || []).forEach((p, i) => {
-    (p?.images || []).forEach((img, j) => {
-      if (!isSafeMediaUrl(img?.src || '')) problems.push(`مسار صورة العمل (${i + 1}/${j + 1}) غير صالح.`);
-    });
-  });
-  (content?.videos?.items || []).forEach((v, i) => {
-    if (!isSafeMediaUrl(v?.src || '')) problems.push(`مسار الفيديو رقم ${i + 1} غير صالح.`);
-    if (!isSafeMediaUrl(v?.poster || '')) problems.push(`مسار غلاف الفيديو رقم ${i + 1} غير صالح.`);
-  });
   return problems;
 }
 
@@ -566,7 +568,7 @@ async function importBackupFile(file) {
   }
   commitChange((draft) => {
     for (const k of Object.keys(draft)) delete draft[k];
-    Object.assign(draft, parsed);
+    Object.assign(draft, withDefaults(parsed));
   }, { rerender: true });
   sendPreviewTheme();
   sendPreviewContent();
@@ -576,8 +578,8 @@ async function importBackupFile(file) {
 async function reloadLatestFromStore() {
   try {
     const loaded = await state.store.load();
-    state.savedContent = structuredClone(loaded.content);
-    state.draft = structuredClone(loaded.content);
+    state.savedContent = withDefaults(loaded.content);
+    state.draft = structuredClone(state.savedContent);
     state.revision = loaded.revision;
     state.undoStack = [];
     state.redoStack = [];
@@ -742,6 +744,8 @@ function handleLogout() {
     }
     revokeAllSessionUrls();
     state.store = null;
+    state.messages = null;
+    if (state.activeSectionId === 'inbox') state.activeSectionId = SECTIONS[0].id;
     state.draft = null;
     state.savedContent = null;
     state.revision = '';
@@ -864,14 +868,14 @@ function renderLoginScreen() {
 }
 
 /** The session ended while editing: sign in again without losing the draft. */
-function openReloginModal() {
+function openReloginModal(resume = handleSave) {
   openModal({
     title: 'انتهت الجلسة',
     bodyNodes: [
-      h('p', {}, 'سجّل الدخول مرة أخرى لإكمال الحفظ. تعديلاتك ما زالت موجودة.'),
+      h('p', {}, 'سجّل الدخول مرة أخرى للمتابعة. تعديلاتك ما زالت موجودة.'),
       loginForm(state.store, () => {
         closeModal();
-        handleSave();
+        resume();
       }),
     ],
     actions: [{ label: 'إغلاق', variant: 'btn-ghost' }],
@@ -1005,7 +1009,7 @@ function renderConnectScreen(initialError = '') {
 function renderSectionWorkspace() {
   const editorPane = $('#editor-pane');
   if (!editorPane) return;
-  const section = SECTIONS.find((s) => s.id === state.activeSectionId) || SECTIONS[0];
+  const section = findSection(state.activeSectionId);
 
   const fieldCtx = {
     getDraft: () => state.draft,
@@ -1027,18 +1031,23 @@ function renderSectionWorkspace() {
       h('h2', {}, section.title),
       section.description && h('p', {}, section.description)
     ),
-    renderSectionForm(section, fieldCtx)
+    section === INBOX ? renderInbox() : renderSectionForm(section, fieldCtx)
   );
 }
 
-function switchSection(sectionId) {
+async function switchSection(sectionId) {
   state.activeSectionId = sectionId;
+  if (sectionId === 'inbox') {
+    await loadMessages();
+    if (state.activeSectionId !== 'inbox') return;
+  }
   renderSectionWorkspace();
+  if (sectionId === 'inbox' && state.messages.some((m) => !m.read)) changeMessages({ read: true });
   updateSidebarNavStates();
   const editorPane = $('#editor-pane');
   if (editorPane) editorPane.scrollTop = 0;
 
-  const section = SECTIONS.find((s) => s.id === sectionId);
+  const section = findSection(sectionId);
   if (section?.previewSectionId) {
     sendPreviewContent(section.previewSectionId);
   }
@@ -1137,7 +1146,7 @@ function openSectionsSheet() {
       group.items.map((sec) => {
         const isActive = sec.id === state.activeSectionId;
         const isHidden = Object.prototype.hasOwnProperty.call(sectionsFlags, sec.id) && sectionsFlags[sec.id] === false;
-        const dirty = isSectionDirty(sec.id);
+        const dirty = sec === INBOX ? hasNewMessages() : isSectionDirty(sec.id);
         return h('button', {
           type: 'button',
           class: `sheet-nav-item${isActive ? ' is-active' : ''}${isHidden ? ' is-hidden-section' : ''}${dirty ? ' is-dirty-section' : ''}`,
@@ -1152,7 +1161,7 @@ function openSectionsSheet() {
             h('span', {}, sec.title)
           ),
           h('span', { class: 'sheet-nav-meta' },
-            dirty && h('span', { class: 'nav-dot', 'aria-label': 'تغييرات غير محفوظة' }),
+            dirty && h('span', { class: 'nav-dot', 'aria-label': sec === INBOX ? 'رسائل جديدة' : 'تغييرات غير محفوظة' }),
             isActive && svgIcon('i-check')
           )
         );
@@ -1216,6 +1225,30 @@ function openMoreSheet(importInput) {
   openSheet({ title: 'المزيد', bodyNodes: [h('div', { class: 'sheet-actions-list' }, ...items)] });
 }
 
+function renderSidebarNav() {
+  $('.sidebar-nav').replaceChildren(
+    ...getGroupedSections().map((group) =>
+      h('div', { class: 'nav-group' },
+        h('div', { class: 'nav-group-title' }, group.title),
+        group.items.map((sec) =>
+          h('button', {
+            type: 'button',
+            class: 'nav-item',
+            dataset: { section: sec.id },
+            onclick: () => switchSection(sec.id),
+          },
+            h('span', { class: 'nav-item-main' },
+              svgIcon(SECTION_ICONS[sec.id] || 'i-sec-sections'),
+              h('span', { class: 'nav-item-label' }, sec.title)
+            ),
+            h('span', { class: 'nav-dot', 'aria-hidden': 'true' })
+          )
+        )
+      )
+    )
+  );
+}
+
 function renderDashboard() {
   state.previewReady = false;
   state.previewResizeObserver?.disconnect();
@@ -1232,7 +1265,7 @@ function renderDashboard() {
     },
   });
 
-  const activeSection = SECTIONS.find((s) => s.id === state.activeSectionId) || SECTIONS[0];
+  const activeSection = findSection(state.activeSectionId);
 
   const topbar = h('header', { class: 'topbar' },
     h('div', { class: 'topbar-brand' },
@@ -1297,29 +1330,8 @@ function renderDashboard() {
     h('div', { id: 'save-progress-bar', class: 'save-progress-bar' })
   );
 
-  const groupedSections = getGroupedSections();
   const sidebar = h('aside', { class: 'sidebar', 'aria-label': 'أقسام الموقع' },
-    h('nav', { class: 'sidebar-nav' },
-      groupedSections.map((group) =>
-        h('div', { class: 'nav-group' },
-          h('div', { class: 'nav-group-title' }, group.title),
-          group.items.map((sec) =>
-            h('button', {
-              type: 'button',
-              class: 'nav-item',
-              dataset: { section: sec.id },
-              onclick: () => switchSection(sec.id),
-            },
-              h('span', { class: 'nav-item-main' },
-                svgIcon(SECTION_ICONS[sec.id] || 'i-sec-sections'),
-                h('span', { class: 'nav-item-label' }, sec.title)
-              ),
-              h('span', { class: 'nav-dot', 'aria-hidden': 'true' })
-            )
-          )
-        )
-      )
-    ),
+    h('nav', { class: 'sidebar-nav' }),
     h('div', { class: 'sidebar-foot' },
       h('div', { class: 'sidebar-backup' },
         h('div', { class: 'sidebar-backup-title' }, 'نسخة احتياطية'),
@@ -1447,6 +1459,7 @@ function renderDashboard() {
   );
 
   appRoot.replaceChildren(shell);
+  renderSidebarNav();
   renderSectionWorkspace();
   updateTopbarStatus();
   updateSidebarNavStates();
@@ -1459,14 +1472,63 @@ function renderDashboard() {
 function enterDashboard({ store, label, content, revision }) {
   state.store = store;
   state.connectionLabel = label;
-  state.savedContent = structuredClone(content);
-  state.draft = structuredClone(content);
+  state.savedContent = withDefaults(content);
+  state.draft = structuredClone(state.savedContent);
   state.revision = revision;
   state.undoStack = [];
   state.redoStack = [];
   state.pendingFiles.clear();
   state.videoNotices.clear();
   renderDashboard();
+  loadMessages();
+}
+
+// ---------------------------------------------------------------------------
+// Messages from the contact box
+// ---------------------------------------------------------------------------
+
+async function loadMessages() {
+  if (!state.store?.messages) return;
+  try {
+    const first = !state.messages;
+    state.messages = await state.store.messages();
+    if (first && state.messages) renderSidebarNav();
+    updateSidebarNavStates();
+  } catch { /* the dashboard works without them; the next login or refresh tries again */ }
+}
+
+async function changeMessages(change) {
+  try {
+    state.messages = await state.store.updateMessages(change);
+    updateSidebarNavStates();
+    return true;
+  } catch (err) {
+    if (err?.code === 'auth') openReloginModal(() => changeMessages(change).then((ok) => ok && state.activeSectionId === 'inbox' && renderSectionWorkspace()));
+    else toast(mapStoreError(err), { kind: 'error' });
+    return false;
+  }
+}
+
+function renderInbox() {
+  const list = state.messages;
+  const date = new Intl.DateTimeFormat('ar', { dateStyle: 'medium', timeStyle: 'short', numberingSystem: 'latn' });
+  if (!list.length) return h('p', { class: 'empty-inline' }, 'لا توجد رسائل بعد. أي رسالة من صندوق التواصل ستظهر هنا.');
+  return h('div', { class: 'section-fields' }, list.map((m) => {
+    const link = /^\S+@\S+\.\S+$/.test(m.reply) ? `mailto:${m.reply}` : /^[+\d\s()-]{7,}$/.test(m.reply) ? `tel:${m.reply.replace(/[^+\d]/g, '')}` : '';
+    return h('article', { class: `panel-block message ${m.read ? '' : 'is-new'}` },
+      h('div', { class: 'block-head' }, h('h3', {}, m.name, !m.read && h('span', { class: 'count-badge' }, 'جديدة')), h('time', { class: 'field-hint' }, date.format(m.at * 1000))),
+      link ? h('a', { class: 'message-reply', dir: 'ltr', href: link }, m.reply) : h('span', { class: 'message-reply', dir: 'auto' }, m.reply),
+      h('p', { class: 'message-text', dir: 'auto' }, m.message),
+      h('button', { type: 'button', class: 'btn btn-ghost btn-sm is-danger', onclick: () => openModal({
+        title: 'حذف الرسالة؟',
+        bodyNodes: [h('p', {}, `سيتم حذف رسالة ${m.name} نهائيًا.`)],
+        actions: [
+          { label: 'إلغاء', variant: 'btn-ghost' },
+          { label: 'حذف', variant: 'btn-primary', onClick: async () => { if (await changeMessages({ delete: m.id })) renderSectionWorkspace(); } },
+        ],
+      }) }, svgIcon('i-trash'), 'حذف')
+    );
+  }));
 }
 
 // ---------------------------------------------------------------------------

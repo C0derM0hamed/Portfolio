@@ -1,8 +1,10 @@
 import { h, icon, asset, safeUrl, two } from './dom.js';
+import { sectionOrder, themeDefaults, whatsappLink, withDefaults } from './defaults.js';
 
-const THEME_VARS = { primary: '--primary', secondary: '--secondary', glow: '--glow', text: '--text', bgTop: '--bg-top', bg: '--bg', bgDeep: '--bg-deep', bgSoft: '--bg-soft', metal1: '--metal1', metal2: '--metal2', metal3: '--metal3', orbitGlow: '--orbit-glow', altBg: '--alt-bg', altText: '--alt-text', altAccent: '--alt-accent' };
+const THEME_VARS = { primary: '--primary', secondary: '--secondary', glow: '--glow', text: '--text', bgTop: '--bg-top', bg: '--bg', bgDeep: '--bg-deep', bgSoft: '--bg-soft', title: '--title', number: '--number', orbitGlow: '--orbit-glow', altBg: '--alt-bg', altText: '--alt-text', altAccent: '--alt-accent', altTitle: '--alt-title', altNumber: '--alt-number' };
 
 export function applyTheme(theme = {}) {
+  theme = { ...themeDefaults(theme), ...theme };
   for (const [key, name] of Object.entries(THEME_VARS)) {
     // a palette saved before the gradient existed has no bgTop: keep its background flat
     const color = theme[key] || (key === 'bgTop' ? theme.bg : '');
@@ -15,16 +17,32 @@ export function applyTheme(theme = {}) {
 const FONTS = { Tajawal: '', Cairo: '400..900', Almarai: '400;700;800', 'IBM Plex Sans Arabic': '400;500;600;700', 'Readex Pro': '400..700', Alexandria: '400..900', 'Noto Kufi Arabic': '400..900', Changa: '400..800',
   Unbounded: '', Syne: '400..800', 'Space Grotesk': '400..700', Montserrat: '400..900', Oxanium: '400..800', Poppins: '500;600;700;800' };
 
-function applyFonts({ arabicFont, displayFont } = {}) {
+const refit = () => requestAnimationFrame(() => requestAnimationFrame(() => document.fonts.ready.then(() => dispatchEvent(new Event('resize')))));
+
+function applyFonts({ arabicFont, displayFont, customFonts = [] } = {}) {
   const root = document.documentElement.style;
-  const known = [arabicFont, displayFont].map(name => Object.hasOwn(FONTS, name) ? name : '');
-  if (known[0]) root.setProperty('--arabic', `'${known[0]}',system-ui,sans-serif`);
+  // Uploaded fonts. A family with one file uses it for every weight instead of a faked bold.
+  const own = {};
+  for (const file of customFonts) {
+    const src = asset(file.src), name = String(file.name || '').replace(/["'\\\n]/g, '').trim();
+    if (src && name) (own[name] ||= []).push({ src, weight: file.weight });
+  }
+  for (const name of new Set([arabicFont, displayFont])) {
+    const files = own[name] || [];
+    Promise.allSettled(files.map(({ src, weight }) => {
+      const face = new FontFace(name, `url(${JSON.stringify(new URL(src, location.href).href)})`, { weight: files.length > 1 ? String(weight || 400) : '100 900', display: 'swap' });
+      document.fonts.add(face);
+      return face.load();
+    })).then(() => files.length && refit());
+  }
+  const known = [arabicFont, displayFont].map(name => Object.hasOwn(FONTS, name) || own[name] ? name : '');
+  if (known[0]) root.setProperty('--arabic', `'${known[0]}','Tajawal',system-ui,sans-serif`);
   if (known[1]) root.setProperty('--display', `'${known[1]}','${known[0] || 'Tajawal'}',system-ui,sans-serif`);
   const extra = [...new Set(known)].filter(name => FONTS[name]);
   if (!extra.length) return;
   document.head.append(h('link', { rel: 'stylesheet', href: `https://fonts.googleapis.com/css2?${extra.map(name => `family=${name.replaceAll(' ', '+')}:wght@${FONTS[name]}`).join('&')}&display=swap`,
     // titles are sized to fit, so measure them again once the font is in
-    onload: () => requestAnimationFrame(() => requestAnimationFrame(() => document.fonts.ready.then(() => dispatchEvent(new Event('resize'))))) }));
+    onload: refit }));
 }
 
 const button = (label, href, { style = 'solid', arrow = false, before, ...props } = {}) =>
@@ -78,7 +96,7 @@ function hero({ hero: c, brand, sections }, next) {
 }
 
 function about({ about: c, brand, sections }) {
-  const speeds = [.12, .18, .22, .08];
+  const speeds = [.12, .18, .22, .08, .15, .2];
   return section('about', heading(c.title, c.pill),
     h('div', { class: 'wrap about-grid' },
       h('div', {},
@@ -88,13 +106,13 @@ function about({ about: c, brand, sections }) {
           h('span', { 'data-reveal': 'fade' }, c.toolsLabel),
           h('div', { 'data-stagger': 90 }, c.tools.map(t => h('div', { class: 'tool', 'data-reveal': 'up' }, h('span', { class: 'badge' }, t.short), h('span', { dir: 'ltr' }, t.name))))),
         c.stats.length > 0 && h('div', { class: 'stats', 'data-stagger': 120, vars: { '--columns': c.stats.length === 4 ? 2 : Math.min(c.stats.length, 3) } }, c.stats.map(s =>
-          h('div', { class: 'stat', 'data-reveal': 'up' }, h('b', { class: 'warm-text' }, h('i', { 'data-count': s.value, style: 'font-style:normal' }, String(s.value)), s.suffix), h('span', {}, s.label)))),
+          h('div', { class: 'stat', 'data-reveal': 'up' }, h('b', { class: 'num-text' }, h('i', { 'data-count': s.value, style: 'font-style:normal' }, String(s.value)), s.suffix), h('span', {}, s.label)))),
         sections.contact && c.cta && h('div', { class: 'about-cta', 'data-reveal': 'up' }, button(c.cta, '#contact', { arrow: true }))),
       h('figure', { class: 'about-card', 'data-reveal': 'clip' },
         h('div', { class: 'about-frame' },
           h('div', { class: 'about-photo' }, c.image && h('img', { src: asset(c.image), alt: brand.name, loading: 'lazy' })),
           h('figcaption', {}, h('div', {}, brand.name, h('small', {}, brand.role)), h('i'))),
-        c.tools.slice(0, 4).map((t, i) => h('span', { class: 'badge floating', 'data-drift': speeds[i], 'aria-hidden': 'true' }, t.short)))));
+        c.tools.slice(0, 6).map((t, i) => h('span', { class: 'badge floating', 'data-drift': speeds[i], 'aria-hidden': 'true' }, t.short)))));
 }
 
 function ribbons({ ribbons: words }) {
@@ -108,7 +126,7 @@ function services({ services: c, contact }) {
   return section('services', heading(c.title, c.pill),
     h('div', { class: 'wrap' }, h('div', { class: 'services-grid', 'data-stagger': 110 }, c.items.map((s, i) =>
       h('article', { class: 'service', 'data-reveal': 'up' }, h('div', { class: 'service-card' },
-        h('div', { class: 'service-top' }, h('b', { class: 'warm-text' }, two(i + 1)), h('span', { class: 'service-icon' }, icon(`service-${+s.icon || (i % 6) + 1}`))),
+        h('div', { class: 'service-top' }, h('b', { class: 'num-text' }, two(i + 1)), h('span', { class: 'service-icon' }, icon(`service-${+s.icon || (i % 6) + 1}`))),
         h('h3', {}, s.title), h('span', { class: 'latin-label' }, s.en), h('p', {}, s.desc),
         c.linkLabel && h('a', { href: safeUrl(contact.button.url) || '#contact', ...external(contact.button.url) }, c.linkLabel, icon('i-arrow'))))))));
 }
@@ -123,25 +141,64 @@ const clients = ({ clients: c }) => section('clients', heading(c.title, c.pill, 
   h('div', { class: 'quotes', 'data-reveal': 'fade' }, h('div', { class: 'track', 'data-loop': -34, 'data-calm': true },
     c.items.map(q => h('article', { class: 'quote' }, h('div', {}, icon('i-quote'), h('p', {}, q.text), q.role && h('span', {}, q.role)))))));
 
+const logos = ({ logos: c }) => section('logos', heading(c.title, c.pill),
+  h('div', { class: 'wrap' }, h('div', { class: 'logo-wall', 'data-stagger': 70 }, c.items.map((item, i) => {
+    const cover = item.images[0], ratio = Math.min(2.2, Math.max(.6, +cover.ratio || 1));
+    return h('button', { class: 'logo-tile', type: 'button', 'data-logo': i, 'data-reveal': 'up', vars: { '--r': ratio } },
+      h('span', { class: 'logo-art' }, h('img', { src: asset(cover.src), alt: '', loading: 'lazy' })), h('strong', {}, item.title), item.categoryEn && h('span', { class: 'latin-label' }, item.categoryEn));
+  }))));
+
+const reports = ({ reports: c }) => section('reports', heading(c.title, c.pill),
+  h('div', { class: 'wrap' }, h('div', { class: 'shelf', 'data-stagger': 110 }, c.items.map((item, i) => {
+    const ratio = Math.min(1.8, Math.max(.5, +item.images[0].ratio || .7)), side = item.direction === 'ltr' ? 'ltr' : 'rtl';
+    return h('button', { class: `report ${side}`, type: 'button', 'data-report': i, 'data-reveal': 'up', 'data-cursor': c.openLabel, vars: { '--r': ratio } },
+      h('span', { class: 'report-book' }, item.images[1] && h('img', { class: 'report-inside', src: asset(item.images[1].src), alt: '', loading: 'lazy' }), h('img', { class: 'report-cover', src: asset(item.images[0].src), alt: '', loading: 'lazy' })),
+      h('strong', {}, item.title), item.categoryEn && h('span', { class: 'latin-label' }, item.categoryEn));
+  })), h('p', { class: 'hint', 'data-reveal': 'fade' }, c.hint)));
+
+const partners = ({ partners: c }) => section('partners', heading(c.title, c.pill, .86, 170),
+  h('div', { class: 'partner-row', 'data-reveal': 'fade' }, h('div', { class: 'track', 'data-loop': 40, 'data-calm': true },
+    c.logos.map((logo, i) => h('div', { class: 'partner' }, h('img', { src: asset(logo.src), alt: `شريك نجاح ${i + 1}`, draggable: 'false' }))))));
+
+function contactForm({ form: c }) {
+  const field = (tag, name, label, props) => h('label', { class: tag === 'textarea' ? 'wide' : '' }, h('span', {}, label), h(tag, { name, required: true, ...props }));
+  return c.show !== false && h('form', { class: 'contact-form', 'data-reveal': 'up' },
+    c.title && h('h4', {}, c.title),
+    field('input', 'name', c.name, { maxlength: 100, autocomplete: 'name' }),
+    field('input', 'reply', c.reply, { maxlength: 150, dir: 'auto' }),
+    field('textarea', 'message', c.message, { maxlength: 3000, rows: 5 }),
+    // people never see this one; bots fill it in
+    h('input', { class: 'trap', name: 'website', tabindex: -1, autocomplete: 'off', 'aria-hidden': 'true' }),
+    h('button', { class: 'btn btn-solid', type: 'submit' }, h('span', {}, icon('i-send'), c.button)),
+    h('p', { class: 'form-note', role: 'status' }));
+}
+
 const contact = ({ contact: c }) => h('section', { class: 'contact', id: 'contact', 'data-section': true }, h('div', { class: 'wrap' },
   c.pill && h('span', { class: 'tag', 'data-reveal': 'up' }, c.pill),
   h('div', { class: 'grow' }, h('h2', { class: 'mega', 'data-fit': .94, 'data-max': 260, 'data-letters': true, 'aria-label': c.title }, h('span', { class: 'fit', 'aria-hidden': 'true' }, c.title))),
   h('h3', { 'data-rise': true }, c.heading),
   h('p', { class: 'contact-lead', 'data-reveal': 'up', 'data-delay': 200 }, c.lead),
+  contactForm(c),
   c.button.label && h('div', { 'data-reveal': 'scale', 'data-delay': 300 }, button(c.button.label, c.button.url, { class: 'contact-main', before: icon('i-send'), ...external(c.button.url) })),
   h('div', { class: 'socials', 'data-stagger': 90 }, c.socials.map(s => h('div', { 'data-reveal': 'up' }, button(s.label, s.url, { style: 'glass', before: icon(`s-${s.icon}`), ...external(s.url) }))))));
 
-const BUILD = { about, ribbons, services, work, videos, clients, contact };
-const NOT_IN_MENU = ['ribbons', 'contact']; // contact has its own button
+const BUILD = { about, ribbons, services, work, logos, reports, videos, partners, clients, contact };
+const NOT_IN_MENU = ['ribbons', 'partners', 'contact']; // contact has its own button
+const withImages = items => items.filter(item => item.images?.some(image => image.src)).map(item => ({ ...item, images: item.images.filter(image => image.src) }));
 
-/** Saved order first; unknown names are ignored and missing sections keep their default place at the end. */
-const sectionOrder = order => [...new Set([...(Array.isArray(order) ? order : []), ...Object.keys(BUILD)])].filter(id => Object.hasOwn(BUILD, id));
-
-export function render(content) {
+/** Draws the page and returns the content it used, with newer settings filled in. */
+export function render(saved) {
+  const content = withDefaults(saved);
+  content.logos.items = withImages(content.logos.items);
+  content.reports.items = withImages(content.reports.items);
+  content.partners.logos = content.partners.logos.filter(logo => logo.src);
   // a section with nothing in it would only show a bare title
   const sections = { ...content.sections, home: true };
   if (!content.services.items.length) sections.services = false;
   if (!content.work.projects.some(p => p.images?.length)) sections.work = false;
+  if (!content.logos.items.length) sections.logos = false;
+  if (!content.reports.items.length) sections.reports = false;
+  if (!content.partners.logos.length) sections.partners = false;
   if (!content.videos.items.length) sections.videos = false;
   if (!content.clients.items.length) sections.clients = false;
   if (!content.ribbons.length) sections.ribbons = false;
@@ -171,5 +228,15 @@ export function render(content) {
       if (content.light?.[id]) el.classList.add('light');
       return el;
     })),
-    h('footer', { class: 'footer' }, h('div', { class: 'wrap' }, h('span', {}, `© ${new Date().getFullYear()} ${footer.text}`), h('a', { href: '#home' }, footer.toTop, icon('i-up')))));
+    h('footer', { class: 'footer' }, h('div', { class: 'wrap' }, h('span', {}, `© ${new Date().getFullYear()} ${footer.text}`),
+      h('div', { class: 'footer-socials' }, footer.socials.filter(s => safeUrl(s.url)).map(s => h('a', { class: 'round', href: safeUrl(s.url), 'aria-label': s.label, title: s.label, ...external(s.url) }, icon(`s-${s.icon}`)))),
+      h('a', { href: '#home' }, footer.toTop, icon('i-up')))),
+    whatsappButton(content.contact, sections.contact));
+  return content;
+}
+
+/** Until a number is set the button leads to the contact box. */
+function whatsappButton({ whatsapp, whatsappText }, hasContact) {
+  const link = whatsappLink(whatsapp, whatsappText);
+  return (link || hasContact) && h('a', { class: 'whatsapp', href: link || '#contact', 'aria-label': 'تواصل عبر واتساب', title: 'واتساب', ...external(link) }, icon('s-whatsapp'));
 }

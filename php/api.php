@@ -14,7 +14,9 @@ const STAGING_TTL = 24 * 3600;
 const REMEMBER = 30 * 24 * 3600;
 const SESSION = 12 * 3600;
 const COOKIE = '__Host-admin';
-const EXTENSIONS = ['webp', 'png', 'jpg', 'jpeg', 'gif', 'svg', 'avif', 'mp4', 'webm'];
+const EXTENSIONS = ['webp', 'png', 'jpg', 'jpeg', 'gif', 'svg', 'avif', 'mp4', 'webm', 'woff2', 'woff', 'ttf', 'otf'];
+const MAX_MESSAGES = 500;
+const MESSAGES_PER_HOUR = 6; // from one visitor
 
 define('ROOT', dirname(__DIR__));
 define('DATA', dirname(ROOT) . '/portfolio-data');
@@ -137,9 +139,7 @@ function login(): void
     $email = $in->email ?? null;
     $key = $in->key ?? null;
     if (!is_string($email) || !is_string($key)) throw new HttpError(400, 'invalid', 'email and key are required.');
-    $ip = $_SERVER['REMOTE_ADDR'] ?? 'local';
-    $packed = @inet_pton($ip);
-    if ($packed !== false && strlen($packed) === 16) $ip = bin2hex(substr($packed, 0, 8)); // one IPv6 customer owns a whole /64
+    $ip = visitor();
     // Counted before checking, so parallel guesses cannot slip past the limit.
     if (countFail($ip, false) > MAX_FAILS) throw new HttpError(429, 'rate_limited', 'Too many attempts. Try again in 15 minutes.');
     $okEmail = hash_equals(strtolower(trim($c['ADMIN_EMAIL'])), strtolower(trim($email)));
@@ -150,6 +150,67 @@ function login(): void
     $exp = time() + ($remember ? REMEMBER : SESSION);
     setSession($exp . '.' . sign((string) $exp), $remember ? $exp : 0);
     reply(['ok' => true]);
+}
+
+// --- Contact box -------------------------------------------------------------
+// messages.json: newest first, [{id, at, name, reply, message, read}]
+
+/** One IPv6 customer owns a whole /64, so those addresses count as one visitor. */
+function visitor(): string
+{
+    $ip = $_SERVER['REMOTE_ADDR'] ?? 'local';
+    $packed = @inet_pton($ip);
+    return $packed !== false && strlen($packed) === 16 ? bin2hex(substr($packed, 0, 8)) : $ip;
+}
+
+/** Passes the messages through $change while holding the lock. */
+function changeMessages(callable $change): array
+{
+    return locked('messages', function () use ($change): array {
+        $file = DATA . '/messages.json';
+        $body = @file_get_contents($file);
+        $all = $body === false ? [] : json_decode($body, true, 16, JSON_THROW_ON_ERROR);
+        $next = $change($all);
+        if ($next !== $all) writeAtomic($file, json_encode($next, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+        return $next;
+    });
+}
+
+function receiveMessage(): void
+{
+    $in = readJson(32 * 1024);
+    $text = function (string $key, int $max) use ($in): string {
+        $value = $in->$key ?? null;
+        if (!is_string($value) || trim($value) === '' || mb_strlen($value) > $max) throw new HttpError(400, 'invalid', "$key is missing or too long.");
+        return trim($value);
+    };
+    $message = ['id' => bin2hex(random_bytes(8)), 'at' => time(), 'name' => $text('name', 100), 'reply' => $text('reply', 150), 'message' => $text('message', 3000), 'read' => false];
+    if (($in->website ?? '') !== '') { reply(['ok' => true]); return; } // hidden field: only bots fill it in
+    $who = visitor();
+    locked('senders', function () use ($who): void {
+        $file = DATA . '/senders.json';
+        $all = json_decode((string) @file_get_contents($file), true) ?: [];
+        $all = array_filter($all, fn($s) => $s['since'] > time() - 3600);
+        $sent = $all[$who]['sent'] ?? 0;
+        if ($sent >= MESSAGES_PER_HOUR) throw new HttpError(429, 'rate_limited', 'Too many messages. Try again later.');
+        $all[$who] = ['sent' => $sent + 1, 'since' => $all[$who]['since'] ?? time()];
+        writeAtomic($file, json_encode($all, JSON_FORCE_OBJECT));
+    });
+    changeMessages(fn($all) => array_slice([$message, ...$all], 0, MAX_MESSAGES));
+    reply(['ok' => true], 201);
+}
+
+/** {read: true} marks everything as read; {delete: id} removes one message. */
+function updateMessages(): void
+{
+    $in = readJson(4096);
+    $id = $in->delete ?? null;
+    $all = changeMessages(function (array $all) use ($in, $id): array {
+        if (is_string($id)) $all = array_values(array_filter($all, fn($m) => $m['id'] !== $id));
+        if (($in->read ?? false) === true) $all = array_map(fn($m) => ['read' => true] + $m, $all);
+        return $all;
+    });
+    reply(['messages' => $all]);
 }
 
 // --- Uploads -----------------------------------------------------------------
@@ -285,7 +346,8 @@ function handle(): void
             throw new HttpError(403, 'permission', 'Cross-origin write refused.');
         }
     }
-    if ($route === 'GET ping') { reply(['ok' => true, 'mode' => 'cloud', 'loggedIn' => isLoggedIn()]); return; }
+    if ($route === 'GET ping') { reply(['ok' => true, 'mode' => 'cloud', 'messages' => true, 'loggedIn' => isLoggedIn()]); return; }
+    if ($route === 'POST message') { receiveMessage(); return; }
     if ($route === 'POST login') { login(); return; }
     if ($route === 'POST logout') { setSession('', 1); reply(['ok' => true]); return; }
     if (!isLoggedIn()) throw new HttpError(401, 'auth', 'Please log in.');
@@ -301,6 +363,8 @@ function handle(): void
             reply(['ok' => true]);
             return;
         case 'POST save': save(); return;
+        case 'GET messages': reply(['messages' => changeMessages(fn($all) => $all)]); return;
+        case 'POST messages': updateMessages(); return;
     }
     throw new HttpError(404, 'not_found', 'Unknown API endpoint.');
 }

@@ -1,17 +1,23 @@
-import { $, setAssets, h } from './dom.js';
+import { $, $$, setAssets, h } from './dom.js';
 import { render, applyTheme } from './render.js';
 import { startMotion, playIntro } from './motion.js';
 import { startSphere } from './sphere.js';
 import { startReel } from './reel.js';
+import { startContact } from './contact.js';
+import { openGallery } from './dialogs.js';
+import { openBook } from './flipbook.js';
 
 const PREVIEW = document.documentElement.classList.contains('is-preview') && parent !== window;
 history.scrollRestoration = 'manual';
 
-function build(content) {
-  render(content);
+function build(saved) {
+  const content = render(saved);
   startMotion(content.design);
   startSphere(content.work);
   startReel(content.videos);
+  startContact(content.contact, { preview: PREVIEW });
+  $$('[data-logo]').forEach(el => el.addEventListener('click', () => openGallery(content.logos.items, +el.dataset.logo, 0, content.logos.nextProject)));
+  $$('[data-report]').forEach(el => el.addEventListener('click', () => openBook(content.reports.items[+el.dataset.report])));
 }
 // Not scrollIntoView: inside the dashboard preview it would scroll the parent page too.
 const jump = id => {

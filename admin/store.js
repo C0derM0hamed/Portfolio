@@ -7,7 +7,7 @@
 
 export const CONTENT_PATH = 'content/site.json';
 export const MAX_FILE_BYTES = 100 * 1024 * 1024; // per file, both back-ends
-export const UPLOAD_EXTENSIONS = Object.freeze(['webp', 'png', 'jpg', 'jpeg', 'gif', 'svg', 'avif', 'mp4', 'webm']);
+export const UPLOAD_EXTENSIONS = Object.freeze(['webp', 'png', 'jpg', 'jpeg', 'gif', 'svg', 'avif', 'mp4', 'webm', 'woff2', 'woff', 'ttf', 'otf']);
 
 const GITHUB_API = 'https://api.github.com';
 const GITHUB_API_VERSION = '2022-11-28';
@@ -344,6 +344,15 @@ function createServerStore({ kind, fetch: fetchImpl, baseUrl } = {}) {
         });
       },
       async logout() { await request('logout', { method: 'POST' }); },
+      /** Contact box messages, newest first; null when this server does not collect them. */
+      async messages() {
+        if ((await request('ping')).messages !== true) return null;
+        return (await request('messages')).messages;
+      },
+      /** change: {read: true} or {delete: id} */
+      async updateMessages(change) {
+        return (await request('messages', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(change) })).messages;
+      },
     }),
     async verify() {
       const data = await request('ping');

@@ -19,6 +19,7 @@ import {
   normalizeHex,
   resolveAdminAsset,
   processImageFile,
+  processFontFile,
   measureImageUrl,
   processVideoFile,
   probeVideoSource,
@@ -343,7 +344,7 @@ function renderSectionsToggle(section, ctx) {
     h('h3', { class: 'order-title' }, 'الإظهار والخلفية'),
     list,
     h('p', { class: 'notice-box' },
-      'ملاحظة: الواجهة الرئيسية (Home) ظاهرة دائمًا في أول الموقع. كما تُخفى الأقسام التي لا تحتوي على عناصر (مثل الخدمات أو الأعمال أو الفيديوهات الفارغة) تلقائيًا حتى تضاف إليها عناصر.'
+      'ملاحظة: الواجهة الرئيسية (Home) ظاهرة دائمًا في أول الموقع. كما تُخفى الأقسام التي لا تحتوي على عناصر (مثل الشعارات أو التقارير أو شركاء النجاح الفارغة) تلقائيًا حتى تضاف إليها عناصر.'
     )
   );
 }
@@ -482,7 +483,7 @@ function renderImageControl({ value, slug, label, hint, onChange, onRemove, ctx,
   );
 }
 
-function renderProjectImagesField(images, slug, getTargetArray, ctx) {
+function renderProjectImagesField(images, { slug = 'project', label, sorted }, getTargetArray, ctx) {
   const fileId = uid('projimgs');
   const urlId = uid('projurl');
   const multiInput = h('input', {
@@ -505,6 +506,8 @@ function renderProjectImagesField(images, slug, getTargetArray, ctx) {
   const uploadMany = async (fileList) => {
     const files = [...(fileList || [])];
     if (!files.length) return;
+    // report pages: page-2 comes before page-10, whatever order the phone or computer sends them in
+    if (sorted) files.sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
     errEl.hidden = true;
     statusEl.hidden = false;
     statusEl.textContent = `جاري معالجة ${files.length} صورة...`;
@@ -526,7 +529,7 @@ function renderProjectImagesField(images, slug, getTargetArray, ctx) {
         const target = getTargetArray(draft);
         target.push(...added);
       }, { rerender: true });
-      ctx.toast(`تمت إضافة ${added.length} صورة إلى المشروع.`);
+      ctx.toast(`تمت إضافة ${added.length} صورة.`);
     }
     if (failed.length) {
       errEl.textContent = failed[0];
@@ -560,7 +563,7 @@ function renderProjectImagesField(images, slug, getTargetArray, ctx) {
   const groupKey = `proj-imgs-${uid('g')}`;
   const cards = h('div', { class: 'proj-images-grid' },
     images.length === 0
-      ? h('p', { class: 'empty-inline' }, 'لا توجد صور في هذا المشروع بعد. ارفع صورًا أو أسقطها هنا.')
+      ? h('p', { class: 'empty-inline' }, 'لا توجد صور بعد. ارفع صورًا أو أسقطها هنا.')
       : images.map((img, idx) => {
         const replaceId = uid('repimg');
         const ratioId = uid('ratio');
@@ -644,7 +647,7 @@ function renderProjectImagesField(images, slug, getTargetArray, ctx) {
                   const changeId = ctx.commitChange((draft) => {
                     getTargetArray(draft).splice(idx, 1);
                   }, { rerender: true });
-                  ctx.toastDelete('تم حذف الصورة من المشروع.', changeId, () => {
+                  ctx.toastDelete('تم حذف الصورة.', changeId, () => {
                     ctx.commitChange((draft) => {
                       const arr = getTargetArray(draft);
                       arr.splice(Math.min(idx, arr.length), 0, deleted);
@@ -755,8 +758,59 @@ function renderProjectImagesField(images, slug, getTargetArray, ctx) {
   });
 
   return h('div', { class: 'field' },
-    h('span', { class: 'field-label' }, 'صور المشروع (يُحسب التناسب عرض/ارتفاع تلقائيًا)'),
+    h('span', { class: 'field-label' }, label),
     dropBox
+  );
+}
+
+const FONT_WEIGHTS = [[100, 'رفيع جدًا'], [200, 'رفيع'], [300, 'خفيف'], [400, 'عادي'], [500, 'متوسط'], [600, 'نصف عريض'], [700, 'عريض'], [800, 'عريض جدًا'], [900, 'أسود']]
+  .map(([value, label]) => ({ value, label: `${label} (${value})` }));
+
+/** Uploaded fonts: files with the same name are the weights of one font. */
+function renderFontsField(field, ctx) {
+  const fonts = getAt(ctx.getDraft(), field.key) || [];
+  const id = uid('font');
+  const errEl = h('p', { class: 'field-error', hidden: true });
+  const upload = async (list) => {
+    const added = [];
+    errEl.hidden = true;
+    for (const file of [...list]) {
+      try {
+        const font = await processFontFile(file);
+        ctx.registerPendingFile(font.path, file);
+        added.push({ name: font.name, weight: font.weight, src: font.path });
+      } catch (err) {
+        errEl.textContent = `${file.name}: ${err.message}`;
+        errEl.hidden = false;
+      }
+    }
+    if (!added.length) return;
+    ctx.commitChange((draft) => { draft.design.customFonts = [...(draft.design.customFonts || []), ...added]; }, { rerender: true });
+    ctx.toast(`تم رفع خط "${added[0].name}". اختره من القوائم بالأسفل ثم اضغط حفظ.`, { kind: 'ok', duration: 7000 });
+  };
+  const input = h('input', { id, type: 'file', multiple: true, accept: '.woff2,.woff,.ttf,.otf', class: 'sr-only', onchange: () => upload(input.files) });
+
+  return h('div', { class: 'array-block' },
+    h('div', { class: 'array-head' }, h('h3', {}, field.label), h('span', { class: 'count-badge' }, String(fonts.length))),
+    h('p', { class: 'field-hint' }, 'ارفع ملف الخط (TTF أو OTF أو WOFF2). لو الخط له أكثر من وزن مثل Regular وBold ارفعها كلها معًا، ثم اختر الخط من القوائم بالأسفل.'),
+    fonts.map((font, idx) => h('div', { class: 'panel-block' },
+      h('div', { class: 'field-row' },
+        renderPrimitiveField({ label: 'اسم الخط', type: 'text', coalesceKey: `font.${idx}` }, font.name, (value, opts) => ctx.commitChange((draft) => {
+          const { design } = draft, old = design.customFonts[idx].name;
+          design.customFonts[idx].name = value;
+          for (const key of ['arabicFont', 'displayFont']) if (design[key] === old && !design.customFonts.some((f) => f.name === old)) design[key] = value;
+        }, opts), ctx),
+        renderPrimitiveField({ label: 'الوزن', type: 'select', options: FONT_WEIGHTS }, font.weight, (value) => ctx.commitChange((draft) => { draft.design.customFonts[idx].weight = Number(value); }), ctx)
+      ),
+      h('button', { type: 'button', class: 'btn btn-ghost btn-sm is-danger', onclick: () => ctx.commitChange((draft) => {
+        const { design } = draft, [gone] = design.customFonts.splice(idx, 1);
+        if (design.customFonts.some((f) => f.name === gone.name)) return;
+        if (design.arabicFont === gone.name) design.arabicFont = 'Tajawal';
+        if (design.displayFont === gone.name) design.displayFont = 'Unbounded';
+      }, { rerender: true }) }, svgIcon('i-trash'), 'حذف')
+    )),
+    h('div', { class: 'media-btns' }, h('label', { class: 'btn btn-soft btn-sm media-primary-btn', for: id, tabindex: '0', onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } } }, svgIcon('i-upload'), 'رفع خط'), input),
+    errEl
   );
 }
 
@@ -1008,6 +1062,14 @@ function renderPrimitiveField(field, value, onUpdate, ctx) {
     return makeFieldWrap(field.label, el, { id, hint: field.hint, errorEl: errEl });
   }
 
+  if (field.type === 'boolean') {
+    const el = h('input', { id, type: 'checkbox', class: 'switch-input', checked: Boolean(value), onchange: () => onUpdate(el.checked) });
+    return h('label', { class: 'toggle-row', for: id },
+      h('span', { class: 'toggle-text' }, field.label),
+      h('span', { class: 'switch' }, el, h('span', { class: 'switch-track', 'aria-hidden': 'true' }))
+    );
+  }
+
   if (field.type === 'select') {
     const el = h('select', {
       id,
@@ -1104,7 +1166,7 @@ function renderItemThumb(field, item, ctx) {
       svgIcon(`service-${Number(item.icon) || 1}`)
     );
   }
-  if (field.key === 'contact.socials') {
+  if (field.key === 'contact.socials' || field.key === 'footer.socials') {
     return h('span', { class: 'item-thumb item-thumb-icon', 'aria-hidden': 'true' },
       svgIcon(`s-${item.icon || 'link'}`)
     );
@@ -1174,7 +1236,7 @@ function renderArrayField(field, items, getArray, ctx) {
           if (sub.type === 'project-images') {
             return renderProjectImagesField(
               item.images || [],
-              sub.slug || 'project',
+              sub,
               (draft) => {
                 const arr = getArray(draft);
                 if (!arr[idx].images) arr[idx].images = [];
@@ -1368,6 +1430,12 @@ export function renderSectionForm(section, ctx) {
       );
     }
 
+    if (field.type === 'fonts') return renderFontsField(field, ctx);
+
+    if (field.type === 'images') {
+      return renderProjectImagesField(getAt(data, field.key) || [], field, (draft) => getAt(draft, field.key), ctx);
+    }
+
     if (field.type === 'image') {
       const val = getAt(data, field.key) || '';
       return renderImageControl({
@@ -1383,8 +1451,11 @@ export function renderSectionForm(section, ctx) {
     }
 
     const val = getAt(data, field.key);
+    const options = section.id === 'design' && field.type === 'select'
+      ? [...new Set((data.design?.customFonts || []).map((f) => f.name))].filter(Boolean).map((name) => ({ value: name, label: `${name} (خطك الخاص)` })).concat(field.options)
+      : field.options;
     return renderPrimitiveField(
-      { ...field, coalesceKey: field.key },
+      { ...field, options, coalesceKey: field.key },
       val,
       (nextVal, opts = {}) => ctx.commitChange((draft) => {
         setAt(draft, field.key, nextVal);

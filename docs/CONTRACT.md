@@ -16,6 +16,10 @@ The committed file is the schema by example. Asset paths are relative to the sit
 - `work.projects[]`: `{title, categoryEn, images:[{src, ratio}]}`; ratio = width/height.
 - `videos.items[]`: `{title, type, src, poster, ratio:"9:16"|"16:9"|"1:1"|"4:5"}`.
 - `clients.items[]`: `{text, role}`. `services.items[].icon` is 1–6.
+- Settings added later have defaults in `assets/js/defaults.js`; the site and the dashboard both pass content through `withDefaults()`, so deploying new code never requires rewriting the live `site.json`.
+- `logos.items[]` and `reports.items[]` have the shape of `work.projects[]`; a report also has `direction: "rtl"|"ltr"` and its images are its pages. `partners.logos[]`: `{src, ratio}`.
+- `theme.title/number/altTitle/altNumber`: title and number colours on dark/light sections. `design.customFonts[]`: `{name, weight, src}`; files with the same name are weights of one font.
+- `contact.form` texts of the contact box. Messages are stored by `php/api.php` in `portfolio-data/messages.json`, outside the public folder: `POST api/message` (public, 6 per hour per visitor), `GET/POST api/messages` (login).
 - `contact.socials[].icon`: instagram | whatsapp | facebook | behance | linkedin | youtube | tiktok | x | email | link.
 
 ## Crumple – `assets/js/crumple.js` (ES module)

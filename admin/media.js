@@ -491,3 +491,28 @@ export async function probeVideoSource(url, fallbackSlug = 'video-poster') {
     };
   }
 }
+
+// ---------------------------------------------------------------------------
+// Fonts
+// ---------------------------------------------------------------------------
+
+const FONT_WEIGHT_WORDS = [
+  [/extra[-_ ]?light|ultra[-_ ]?light/i, 200], [/thin|hairline/i, 100], [/semi[-_ ]?bold|demi[-_ ]?bold|demi/i, 600], [/extra[-_ ]?bold|ultra[-_ ]?bold/i, 800],
+  [/black|heavy/i, 900], [/bold/i, 700], [/medium/i, 500], [/light/i, 300], [/regular|normal|book/i, 400],
+];
+
+/** Checks that the browser can use the font and reads its name and weight from the file name. */
+export async function processFontFile(file) {
+  const ext = /\.(woff2|woff|ttf|otf)$/i.exec(file.name)?.[1].toLowerCase();
+  if (!ext) throw new Error('صيغة الخط غير مدعومة. ارفع ملف TTF أو OTF أو WOFF2 أو WOFF.');
+  if (file.size > 10 * 1024 * 1024) throw new Error('ملف الخط أكبر من 10 ميجابايت.');
+  try {
+    await new FontFace('upload-check', await file.arrayBuffer()).load();
+  } catch {
+    throw new Error('ملف الخط تالف أو غير صالح.');
+  }
+  const stem = file.name.replace(/\.[^.]+$/, '');
+  const [pattern, weight] = FONT_WEIGHT_WORDS.find(([re]) => re.test(stem)) || [null, 400];
+  const name = (pattern ? stem.replace(pattern, '') : stem).replace(/[-_\s]+/g, ' ').replace(/["'\\]/g, '').trim() || 'خط خاص';
+  return { path: generateUploadPath(file.name, ext, 'font'), name, weight };
+}

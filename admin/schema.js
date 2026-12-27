@@ -1,7 +1,12 @@
 // Field definitions, theme presets, defaults, and backup validation for content/site.json.
 import { isValidPath } from './store.js';
+import { themeDefaults } from '../assets/js/defaults.js';
 
-export const ORIGINAL_PALETTE = Object.freeze({
+export { sectionOrder } from '../assets/js/defaults.js';
+
+const withTitleColors = (palette) => ({ ...palette, ...themeDefaults(palette) });
+
+export const ORIGINAL_PALETTE = Object.freeze(withTitleColors({
   primary: '#59E5CA',
   secondary: '#59E5CA',
   glow: '#3644D3',
@@ -10,17 +15,14 @@ export const ORIGINAL_PALETTE = Object.freeze({
   bg: '#1A2976',
   bgDeep: '#0C1E4E',
   bgSoft: '#272F6B',
-  metal1: '#A3ABEE',
-  metal2: '#C9CDF4',
-  metal3: '#E8EAFA',
   orbitGlow: '#3644D3',
   altBg: '#F9F9F9',
   altText: '#272F6B',
   altAccent: '#3644D3',
-});
+}));
 
 // Optional in older content and backups: the site falls back when they are missing.
-const NEW_THEME_KEYS = ['bgTop', 'altBg', 'altText', 'altAccent'];
+const NEW_THEME_KEYS = ['bgTop', 'altBg', 'altText', 'altAccent', 'title', 'number', 'altTitle', 'altNumber'];
 
 export const THEME_KEYS = [
   { key: 'primary', label: 'اللون الأساسي', hint: 'الأزرار الرئيسية والعناصر المميزة' },
@@ -31,13 +33,14 @@ export const THEME_KEYS = [
   { key: 'bg', label: 'الخلفية الرئيسية', hint: 'اللون الأساسي لصفحات الموقع' },
   { key: 'bgDeep', label: 'الخلفية الداكنة', hint: 'أسفل الخلفية وشاشة البداية' },
   { key: 'bgSoft', label: 'خلفية البطاقات', hint: 'خلفيات البطاقات واللوحات' },
-  { key: 'metal1', label: 'العناوين الكبيرة — داكن', hint: 'الدرجة الأولى للعناوين الكبيرة' },
-  { key: 'metal2', label: 'العناوين الكبيرة — وسط', hint: 'الدرجة الوسطى للعناوين الكبيرة' },
-  { key: 'metal3', label: 'العناوين الكبيرة — فاتح', hint: 'الدرجة الفاتحة للعناوين الكبيرة' },
+  { key: 'title', label: 'العناوين الكبيرة', hint: 'مثل ABOUT ME على الأقسام الداكنة' },
+  { key: 'number', label: 'لون الأرقام', hint: 'الإحصائيات وأرقام الأقسام الداكنة' },
   { key: 'orbitGlow', label: 'إضاءة الواجهة', hint: 'الإضاءة الخلفية في الواجهة والفيديوهات' },
   { key: 'altBg', label: 'خلفية الأقسام الفاتحة', hint: 'لون الخلفية للأقسام الفاتحة' },
   { key: 'altText', label: 'نص الأقسام الفاتحة', hint: 'النصوص على الخلفية الفاتحة' },
-  { key: 'altAccent', label: 'تمييز الأقسام الفاتحة', hint: 'الأيقونات والأرقام على الخلفية الفاتحة' },
+  { key: 'altAccent', label: 'تمييز الأقسام الفاتحة', hint: 'الأيقونات والتفاصيل على الخلفية الفاتحة' },
+  { key: 'altTitle', label: 'عناوين الأقسام الفاتحة', hint: 'مثل SERVICES على الخلفية الفاتحة' },
+  { key: 'altNumber', label: 'أرقام الأقسام الفاتحة', hint: 'مثل 01 و02 في بطاقات الخدمات' },
 ];
 
 export const THEME_PRESETS = [
@@ -57,9 +60,6 @@ export const THEME_PRESETS = [
       bg: '#2B1C24',
       bgDeep: '#1E1319',
       bgSoft: '#35232D',
-      metal1: '#8E6F7B',
-      metal2: '#C9AEB7',
-      metal3: '#F0DCE1',
       orbitGlow: '#742C45',
       bgTop: '#35232D',
       altBg: '#F9F9F9',
@@ -78,9 +78,6 @@ export const THEME_PRESETS = [
       bg: '#1F1B18',
       bgDeep: '#151210',
       bgSoft: '#2B2521',
-      metal1: '#8A7B69',
-      metal2: '#C7B6A0',
-      metal3: '#EFE3D2',
       orbitGlow: '#61421C',
       bgTop: '#2B2521',
       altBg: '#F9F9F9',
@@ -99,9 +96,6 @@ export const THEME_PRESETS = [
       bg: '#17202E',
       bgDeep: '#0F1621',
       bgSoft: '#222E40',
-      metal1: '#6A7B92',
-      metal2: '#A8B9CE',
-      metal3: '#DCE8F5',
       orbitGlow: '#23476E',
       bgTop: '#222E40',
       altBg: '#F9F9F9',
@@ -120,9 +114,6 @@ export const THEME_PRESETS = [
       bg: '#162420',
       bgDeep: '#0E1916',
       bgSoft: '#20332E',
-      metal1: '#6A877D',
-      metal2: '#A7C6BB',
-      metal3: '#DCEEE7',
       orbitGlow: '#1D5642',
       bgTop: '#20332E',
       altBg: '#F9F9F9',
@@ -141,9 +132,6 @@ export const THEME_PRESETS = [
       bg: '#251B1C',
       bgDeep: '#191213',
       bgSoft: '#332527',
-      metal1: '#8D7470',
-      metal2: '#C8B0AC',
-      metal3: '#EFE0DD',
       orbitGlow: '#6B2C22',
       bgTop: '#332527',
       altBg: '#F9F9F9',
@@ -162,9 +150,6 @@ export const THEME_PRESETS = [
       bg: '#20182C',
       bgDeep: '#16101F',
       bgSoft: '#2D223D',
-      metal1: '#7D7194',
-      metal2: '#B9AED0',
-      metal3: '#E7E0F4',
       orbitGlow: '#472F75',
       bgTop: '#2D223D',
       altBg: '#F9F9F9',
@@ -172,7 +157,7 @@ export const THEME_PRESETS = [
       altAccent: '#472F75',
     },
   },
-];
+].map((preset) => ({ ...preset, palette: withTitleColors(preset.palette) }));
 
 export const SERVICE_ICONS = [
   { value: 1, label: '1 — نجمة إبداعية (جرافيك)', iconId: 'service-1' },
@@ -208,16 +193,13 @@ export const SECTION_NAMES = {
   ribbons: 'الشريط المتحرك',
   services: 'الخدمات',
   work: 'الأعمال',
+  logos: 'الشعارات',
+  reports: 'التقارير',
   videos: 'الفيديوهات',
+  partners: 'شركاء النجاح',
   clients: 'آراء العملاء',
   contact: 'التواصل',
 };
-
-/** Same rule as the site: saved order first, unknown names dropped, missing sections appended. */
-export function sectionOrder(order) {
-  const saved = Array.isArray(order) ? order : [];
-  return [...new Set([...saved, ...Object.keys(SECTION_NAMES)])].filter((id) => Object.hasOwn(SECTION_NAMES, id));
-}
 
 export const SECTIONS = [
   {
@@ -249,8 +231,9 @@ export const SECTIONS = [
   {
     id: 'design',
     title: 'الخطوط',
-    description: 'خط النصوص العربية وخط العناوين والأرقام.',
+    description: 'اختر خطوط الموقع أو ارفع خطًا خاصًا بك.',
     fields: [
+      { key: 'design.customFonts', label: 'خطوطك الخاصة', type: 'fonts' },
       { key: 'design.arabicFont', label: 'خط النصوص العربية', type: 'select', half: true, options: ['Tajawal', 'Cairo', 'Almarai', 'IBM Plex Sans Arabic', 'Readex Pro', 'Alexandria', 'Noto Kufi Arabic', 'Changa'].map((f) => ({ value: f, label: f })) },
       { key: 'design.displayFont', label: 'خط العناوين والأرقام', type: 'select', half: true, options: ['Unbounded', 'Syne', 'Space Grotesk', 'Montserrat', 'Oxanium', 'Poppins'].map((f) => ({ value: f, label: f })) },
     ],
@@ -264,6 +247,8 @@ export const SECTIONS = [
       { key: 'nav.about', label: 'من أنا', type: 'text', half: true },
       { key: 'nav.services', label: 'خدماتي', type: 'text', half: true },
       { key: 'nav.work', label: 'أعمالي', type: 'text', half: true },
+      { key: 'nav.logos', label: 'الشعارات', type: 'text', half: true },
+      { key: 'nav.reports', label: 'التقارير', type: 'text', half: true },
       { key: 'nav.videos', label: 'الفيديوهات', type: 'text', half: true },
       { key: 'nav.clients', label: 'آراء العملاء', type: 'text', half: true },
       { key: 'nav.cta', label: 'زر التواصل في القائمة', type: 'text' },
@@ -430,6 +415,60 @@ export const SECTIONS = [
     ],
   },
   {
+    id: 'logos',
+    title: 'الشعارات',
+    description: 'أعمال تصميم الشعارات. يظهر القسم في الموقع بعد إضافة أول شعار.',
+    previewSectionId: 'logos',
+    fields: [
+      { key: 'logos.title', label: 'العنوان بالإنجليزية', type: 'text', dir: 'ltr', half: true },
+      { key: 'logos.pill', label: 'الشارة التعريفية', type: 'text', half: true },
+      {
+        key: 'logos.items',
+        label: 'أعمال الشعارات',
+        type: 'array',
+        itemKind: 'object',
+        addLabel: 'إضافة شعار',
+        itemLabel: 'شعار',
+        titleKey: 'title',
+        createItem: () => ({ title: 'شعار جديد', categoryEn: 'LOGO DESIGN', images: [] }),
+        fields: [
+          { key: 'title', label: 'اسم الشعار', type: 'text', half: true },
+          { key: 'categoryEn', label: 'التصنيف بالإنجليزية', type: 'text', dir: 'ltr', placeholder: 'LOGO DESIGN', half: true },
+          { key: 'images', label: 'صور الشعار (أول صورة تظهر في القسم، والباقي عند فتحه)', type: 'project-images', slug: 'logo' },
+        ],
+      },
+      { key: 'logos.nextProject', label: 'نص زر الشعار التالي', type: 'text' },
+    ],
+  },
+  {
+    id: 'reports',
+    title: 'التقارير',
+    description: 'تصاميم التقارير، يقلّبها الزائر مثل الدفتر. يظهر القسم بعد إضافة أول تقرير.',
+    previewSectionId: 'reports',
+    fields: [
+      { key: 'reports.title', label: 'العنوان بالإنجليزية', type: 'text', dir: 'ltr', half: true },
+      { key: 'reports.pill', label: 'الشارة التعريفية', type: 'text', half: true },
+      {
+        key: 'reports.items',
+        label: 'التقارير',
+        type: 'array',
+        itemKind: 'object',
+        addLabel: 'إضافة تقرير',
+        itemLabel: 'تقرير',
+        titleKey: 'title',
+        createItem: () => ({ title: 'تقرير جديد', categoryEn: 'REPORT DESIGN', direction: 'rtl', images: [] }),
+        fields: [
+          { key: 'title', label: 'اسم التقرير', type: 'text', half: true },
+          { key: 'categoryEn', label: 'التصنيف بالإنجليزية', type: 'text', dir: 'ltr', placeholder: 'REPORT DESIGN', half: true },
+          { key: 'direction', label: 'اتجاه التقليب', type: 'select', options: [{ value: 'rtl', label: 'تقرير عربي (من اليمين)' }, { value: 'ltr', label: 'تقرير إنجليزي (من اليسار)' }] },
+          { key: 'images', label: 'صفحات التقرير بالترتيب، صورة لكل صفحة (أول صورة هي الغلاف)', type: 'project-images', slug: 'report', sorted: true },
+        ],
+      },
+      { key: 'reports.hint', label: 'تلميح أسفل التقارير', type: 'text', half: true },
+      { key: 'reports.openLabel', label: 'كلمة المؤشر فوق التقرير', type: 'text', half: true },
+    ],
+  },
+  {
     id: 'videos',
     title: 'الفيديوهات',
     description: 'مقاطع المونتاج والريلز وأغلفتها.',
@@ -456,6 +495,17 @@ export const SECTIONS = [
       },
       { key: 'videos.hint', label: 'تلميح أسفل الفيديوهات', type: 'text', half: true },
       { key: 'videos.playLabel', label: 'كلمة المؤشر فوق الفيديو', type: 'text', half: true },
+    ],
+  },
+  {
+    id: 'partners',
+    title: 'شركاء النجاح',
+    description: 'شعارات الجهات التي عملت معها، تتحرك في شريط. يظهر القسم بعد إضافة أول شعار.',
+    previewSectionId: 'partners',
+    fields: [
+      { key: 'partners.title', label: 'العنوان بالإنجليزية', type: 'text', dir: 'ltr', half: true },
+      { key: 'partners.pill', label: 'الشارة التعريفية', type: 'text', half: true },
+      { key: 'partners.logos', label: 'شعارات الشركاء (يمكنك اختيار كل الشعارات مرة واحدة)', type: 'images', slug: 'partner' },
     ],
   },
   {
@@ -492,6 +542,8 @@ export const SECTIONS = [
       { key: 'contact.pill', label: 'الشارة التعريفية', type: 'text', half: true },
       { key: 'contact.heading', label: 'العنوان التشجيعي', type: 'text' },
       { key: 'contact.lead', label: 'الفقرة التوضيحية', type: 'textarea', rows: 3 },
+      { key: 'contact.whatsapp', label: 'رقم واتساب مع رمز الدولة', type: 'text', dir: 'ltr', placeholder: '9725XXXXXXXX', hint: 'يفتح زر الواتساب الأخضر محادثة على هذا الرقم. بدون رقم ينقل الزائر إلى صندوق التواصل.', half: true },
+      { key: 'contact.whatsappText', label: 'رسالة واتساب الجاهزة (اختيارية)', type: 'text', half: true },
       { key: 'contact.button.label', label: 'نص زر التواصل الرئيسي', type: 'text', half: true },
       { key: 'contact.button.url', label: 'رابط زر التواصل الرئيسي', type: 'url', dir: 'ltr', placeholder: 'https://www.instagram.com/', half: true },
       {
@@ -509,13 +561,35 @@ export const SECTIONS = [
           { key: 'icon', label: 'الأيقونة', type: 'icon-social' },
         ],
       },
+      { key: 'contact.form.show', label: 'إظهار صندوق التواصل في الموقع', type: 'boolean', advanced: true },
+      { key: 'contact.form.title', label: 'عنوان صندوق التواصل', type: 'text', half: true, advanced: true },
+      { key: 'contact.form.button', label: 'نص زر الإرسال', type: 'text', half: true, advanced: true },
+      { key: 'contact.form.name', label: 'خانة الاسم', type: 'text', half: true, advanced: true },
+      { key: 'contact.form.reply', label: 'خانة وسيلة الرد', type: 'text', half: true, advanced: true },
+      { key: 'contact.form.message', label: 'خانة الرسالة', type: 'text', half: true, advanced: true },
+      { key: 'contact.form.sent', label: 'رسالة نجاح الإرسال', type: 'text', half: true, advanced: true },
     ],
   },
   {
     id: 'footer',
     title: 'الفوتر',
-    description: 'شريط الحقوق السفلي وزر العودة للأعلى.',
+    description: 'أيقونات التواصل وشريط الحقوق في نهاية الصفحة.',
     fields: [
+      {
+        key: 'footer.socials',
+        label: 'أيقونات التواصل في نهاية الصفحة',
+        type: 'array',
+        itemKind: 'object',
+        addLabel: 'إضافة أيقونة',
+        itemLabel: 'أيقونة',
+        titleKey: 'label',
+        createItem: () => ({ label: 'حساب جديد', url: 'https://', icon: 'link' }),
+        fields: [
+          { key: 'label', label: 'اسم الحساب', type: 'text', half: true },
+          { key: 'url', label: 'الرابط', type: 'url', dir: 'ltr', placeholder: 'https://...', half: true },
+          { key: 'icon', label: 'الأيقونة', type: 'icon-social' },
+        ],
+      },
       { key: 'footer.text', label: 'نص الحقوق (بعد © السنة)', type: 'text', half: true },
       { key: 'footer.toTop', label: 'نص زر العودة للأعلى', type: 'text', half: true },
     ],
@@ -536,18 +610,8 @@ export const SECTIONS = [
     description: 'رتّب أقسام الموقع وتحكّم بظهورها وخلفيتها.',
     kind: 'sections',
     fields: [
-      { key: 'sections.about', label: 'من أنا', type: 'boolean' },
-      { key: 'sections.ribbons', label: 'الشريط المتحرك', type: 'boolean' },
-      { key: 'sections.services', label: 'الخدمات', type: 'boolean' },
-      { key: 'sections.work', label: 'الأعمال', type: 'boolean' },
-      { key: 'sections.videos', label: 'الفيديوهات', type: 'boolean' },
-      { key: 'sections.clients', label: 'آراء العملاء', type: 'boolean' },
-      { key: 'sections.contact', label: 'التواصل', type: 'boolean' },
-      { key: 'light.about', label: 'خلفية فاتحة: من أنا', type: 'boolean' },
-      { key: 'light.services', label: 'خلفية فاتحة: الخدمات', type: 'boolean' },
-      { key: 'light.work', label: 'خلفية فاتحة: الأعمال', type: 'boolean' },
-      { key: 'light.videos', label: 'خلفية فاتحة: الفيديوهات', type: 'boolean' },
-      { key: 'light.clients', label: 'خلفية فاتحة: آراء العملاء', type: 'boolean' },
+      ...Object.entries(SECTION_NAMES).map(([id, name]) => ({ key: `sections.${id}`, label: name, type: 'boolean' })),
+      ...Object.entries(SECTION_NAMES).filter(([id]) => !['ribbons', 'contact'].includes(id)).map(([id, name]) => ({ key: `light.${id}`, label: `خلفية فاتحة: ${name}`, type: 'boolean' })),
       { key: 'design.intro', label: 'شاشة البداية المتحركة', type: 'boolean' },
       { key: 'design.cursor', label: 'المؤشر الدائري على الكمبيوتر', type: 'boolean' },
     ],
@@ -557,6 +621,10 @@ export const SECTIONS = [
 const OPTIONAL_FIELDS = [
   ['brand.logoHeight', 'number'], ['design.arabicFont', 'string'], ['design.displayFont', 'string'], ['design.intro', 'boolean'], ['design.cursor', 'boolean'],
   ['work.viewLabel', 'string'], ['work.countOne', 'string'], ['work.countTwo', 'string'], ['work.countFew', 'string'], ['work.countMany', 'string'], ['work.minTiles', 'number'], ['videos.playLabel', 'string'],
+  ['nav.logos', 'string'], ['nav.reports', 'string'], ['sections.logos', 'boolean'], ['sections.reports', 'boolean'], ['sections.partners', 'boolean'],
+  ['logos.title', 'string'], ['logos.pill', 'string'], ['logos.nextProject', 'string'], ['reports.title', 'string'], ['reports.pill', 'string'], ['reports.hint', 'string'], ['reports.openLabel', 'string'],
+  ['partners.title', 'string'], ['partners.pill', 'string'], ['contact.whatsapp', 'string'], ['contact.whatsappText', 'string'], ['contact.form.show', 'boolean'],
+  ...['title', 'name', 'reply', 'message', 'button', 'sent'].map((k) => [`contact.form.${k}`, 'string']),
 ];
 
 // ---------------------------------------------------------------------------
@@ -642,6 +710,24 @@ export function extractUploadPaths(content) {
 
 const isPlainObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 const isHex = (v) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
+
+const IMAGE_LISTS = { work: 'projects', logos: 'items', reports: 'items' };
+
+/** Every image or font file the content uses, as [label, path]. */
+export function listMedia(data) {
+  const all = [
+    ['شعار الموقع', data?.brand?.logoImage], ['أيقونة المتصفح', data?.meta?.favicon], ['الصورة الرئيسية', data?.hero?.image],
+    ['صورة الجوال', data?.hero?.imageMobile], ['صورة من أنا', data?.about?.image],
+  ];
+  for (const [section, list] of Object.entries(IMAGE_LISTS)) {
+    (data?.[section]?.[list] || []).forEach((item, i) => (item?.images || []).forEach((img, j) => all.push([`${SECTION_NAMES[section]} (${i + 1}/${j + 1})`, img?.src])));
+  }
+  (data?.partners?.logos || []).forEach((logo, i) => all.push([`${SECTION_NAMES.partners} (${i + 1})`, logo?.src]));
+  (data?.videos?.items || []).forEach((v, i) => all.push([`فيديو ${i + 1}`, v?.src], [`غلاف فيديو ${i + 1}`, v?.poster]));
+  (data?.design?.customFonts || []).forEach((f) => all.push([`خط ${f?.name}`, f?.src]));
+  return all;
+}
+
 const VALID_RATIOS = new Set(['9:16', '16:9', '1:1', '4:5']);
 const VALID_SOCIAL_ICONS = new Set(SOCIAL_ICONS.map((i) => i.value));
 
@@ -662,6 +748,28 @@ export function validateSiteShape(data) {
   };
   const checkLink = (val, label) => {
     if (typeof val !== 'string' || !isSafeLinkUrl(val)) errors.push(`الرابط "${label}" غير صالح أو غير آمن.`);
+  };
+
+  const checkImages = (images, path) => {
+    if (!Array.isArray(images)) return errors.push(`${path} يجب أن تكون مصفوفة.`);
+    images.forEach((img, i) => {
+      if (!isPlainObject(img) || !Number.isFinite(img.ratio) || img.ratio <= 0) errors.push(`أبعاد الصورة ${path}[${i}] غير صالحة.`);
+      checkMedia(img?.src, `${path}[${i}].src`);
+    });
+  };
+  const checkProjects = (items, path) => {
+    if (!Array.isArray(items)) return errors.push(`${path} يجب أن تكون مصفوفة.`);
+    items.forEach((p, i) => {
+      if (!isPlainObject(p) || typeof p.title !== 'string' || typeof p.categoryEn !== 'string') errors.push(`${path}[${i}] غير صالح.`);
+      else checkImages(p.images, `${path}[${i}].images`);
+    });
+  };
+  const checkSocials = (socials, path) => {
+    if (!Array.isArray(socials)) return errors.push(`${path} يجب أن تكون مصفوفة.`);
+    socials.forEach((s, i) => {
+      if (!isPlainObject(s) || typeof s.label !== 'string' || !VALID_SOCIAL_ICONS.has(s.icon)) errors.push(`حساب التواصل ${path}[${i}] غير صالح.`);
+      else checkLink(s.url, `${path}[${i}].url`);
+    });
   };
 
   const meta = reqObj('meta', 'إعدادات SEO');
@@ -750,22 +858,14 @@ export function validateSiteShape(data) {
   const work = reqObj('work', 'الأعمال');
   if (work) {
     for (const k of ['title', 'pill', 'hint', 'nextProject']) reqStr(work, k, `work.${k}`);
-    if (!Array.isArray(work.projects)) {
-      errors.push('work.projects يجب أن تكون مصفوفة.');
-    } else {
-      work.projects.forEach((p, idx) => {
-        if (!isPlainObject(p) || typeof p.title !== 'string' || typeof p.categoryEn !== 'string' || !Array.isArray(p.images)) {
-          errors.push(`المشروع رقم ${idx + 1} في work.projects غير صالح.`);
-          return;
-        }
-        p.images.forEach((img, j) => {
-          if (!isPlainObject(img) || typeof img.ratio !== 'number' || !Number.isFinite(img.ratio) || img.ratio <= 0) {
-            errors.push(`أبعاد الصورة ${j + 1} في المشروع ${idx + 1} غير صالحة.`);
-          }
-          checkMedia(img?.src, `work.projects[${idx}].images[${j}].src`);
-        });
-      });
-    }
+    checkProjects(work.projects, 'work.projects');
+  }
+  if (data.logos !== undefined) checkProjects(reqObj('logos', 'الشعارات')?.items, 'logos.items');
+  if (data.reports !== undefined) checkProjects(reqObj('reports', 'التقارير')?.items, 'reports.items');
+  if (data.partners !== undefined) checkImages(reqObj('partners', 'شركاء النجاح')?.logos, 'partners.logos');
+  if (data.design?.customFonts !== undefined) {
+    const fonts = data.design.customFonts;
+    if (!Array.isArray(fonts) || fonts.some((f) => !isPlainObject(f) || typeof f.name !== 'string' || !isSafeMediaUrl(f.src))) errors.push('design.customFonts غير صالحة.');
   }
 
   const videos = reqObj('videos', 'الفيديوهات');
@@ -801,23 +901,14 @@ export function validateSiteShape(data) {
     } else {
       checkLink(contact.button.url, 'contact.button.url');
     }
-    if (!Array.isArray(contact.socials)) {
-      errors.push('contact.socials يجب أن تكون مصفوفة.');
-    } else {
-      contact.socials.forEach((s, idx) => {
-        if (!isPlainObject(s) || typeof s.label !== 'string' || !VALID_SOCIAL_ICONS.has(s.icon)) {
-          errors.push(`حساب التواصل رقم ${idx + 1} غير صالح.`);
-          return;
-        }
-        checkLink(s.url, `contact.socials[${idx}].url`);
-      });
-    }
+    checkSocials(contact.socials, 'contact.socials');
   }
 
   const footer = reqObj('footer', 'الفوتر');
   if (footer) {
     reqStr(footer, 'text', 'footer.text');
     reqStr(footer, 'toTop', 'footer.toTop');
+    if (footer.socials !== undefined) checkSocials(footer.socials, 'footer.socials');
   }
 
   return errors;

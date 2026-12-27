@@ -7,7 +7,7 @@ import {
 test('validatePath accepts the content file and safe upload names', () => {
   for (const p of [
     CONTENT_PATH, 'uploads/a.webp', 'uploads/0.png', 'uploads/my-photo_2.final.jpg', 'uploads/x.jpeg',
-    'uploads/a.gif', 'uploads/logo.svg', 'uploads/a.avif', 'uploads/reel-01.mp4', 'uploads/clip.webm',
+    'uploads/a.gif', 'uploads/logo.svg', 'uploads/a.avif', 'uploads/reel-01.mp4', 'uploads/clip.webm', 'uploads/f.woff2', 'uploads/f.ttf',
     `uploads/${'a'.repeat(116)}.webp`,
   ]) {
     assert.equal(validatePath(p), p, p);
