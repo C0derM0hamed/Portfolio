@@ -325,7 +325,9 @@ noscript{display:block;padding:40vh 20px;text-align:center}
 .clip-paper.flat{background-size:calc(var(--w)*var(--k)*1px) calc(var(--h)*var(--k)*1px);background-position:center}
 .clip-media{position:absolute;left:calc(var(--pad)*var(--k)*1px);top:calc(var(--pad)*var(--k)*1px);width:calc(var(--w)*var(--k)*1px);height:calc(var(--h)*var(--k)*1px);object-fit:cover;opacity:0;transition:opacity .35s;pointer-events:none}
 .clip.playing .clip-media{opacity:1}
-.logos .clip-media{box-shadow:0 26px 60px -30px color-mix(in srgb,var(--glow) 60%,transparent),0 0 0 1px var(--line)}
+.logos .clip-paper{width:calc(var(--w)*var(--k)*1px);height:calc(var(--h)*var(--k)*1px);margin:calc(var(--pad)*var(--k)*1px) auto;background-size:100% 100%;background-position:center}
+.logos .clip-paper.flat{background-size:contain;background-color:#fff}
+.logos .clip-paper{box-shadow:0 26px 60px -30px color-mix(in srgb,var(--glow) 60%,transparent),0 0 0 1px var(--line)}
 .clip-title{display:flex;flex-direction:column;align-items:center;gap:2px;direction:rtl;min-height:52px;margin-top:6px;font-size:17px;font-weight:800;opacity:0;transform:translateY(6px);transition:opacity .3s,transform .3s}
 .clip-title time{direction:ltr;color:var(--primary);font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
 .clip.on .clip-title,.clip:hover .clip-title,.clip:focus-visible .clip-title{opacity:1;transform:none}

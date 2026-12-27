@@ -35,16 +35,15 @@ export function startVideos({ items, playLabel = 'تشغيل' }) {
 export function startLogos({ items, nextProject }, cursor) {
   startReel($('.logos .reel'), items.map(item => {
     const shape = Math.sqrt(Math.min(16 / 9, Math.max(.75, +item.images[0].ratio || 1)));
-    return { ...item, poster: item.images[0].src, still: true, size: [Math.round(390 * shape), Math.round(390 / shape), 28] };
+    return { ...item, poster: item.images[0].src, still: true, size: [Math.round(390 * shape), Math.round(390 / shape), 14] };
   }), {
     cursor, label: item => `عرض شعار ${item.title}`, open: item => openGallery(items, item.i, 0, nextProject),
-    picture: async (item, w, hgt) => (item.art = drawCard(await loadImage(asset(item.poster)), w, hgt)),
-    folded: { scale: 1 }, // the sharp picture is laid over the open card, so the paper can stay light on memory
+    picture: async (item, w, hgt) => drawCard(await loadImage(asset(item.poster)), w, hgt),
   });
 }
 
-/** Crumpled drafts drift past; the one in focus unfolds, and plays if it is a video. */
-function startReel(reel, items, { cursor, label, open, picture, folded }) {
+/** Cards drift past. Videos are crumpled drafts: the one in focus unfolds and plays. Logos are never distorted. */
+function startReel(reel, items, { cursor, label, open, picture }) {
   if (!reel) return;
   const track = $('.reel-track', reel);
   const videos = items.map((v, i) => ({ ...v, i }));
@@ -56,14 +55,13 @@ function startReel(reel, items, { cursor, label, open, picture, folded }) {
     paper.classList.toggle('ready', !!v.sprite || !!v.failed);
     const image = v.sprite || (v.failed && v.poster && asset(v.poster));
     paper.style.backgroundImage = image ? `url("${image.replace(/["\\\n]/g, encodeURIComponent)}")` : v.failed ? 'var(--warm)' : '';
-    if (v.art && !card.media.width) { card.media.width = v.art.width; card.media.height = v.art.height; card.media.getContext('2d').drawImage(v.art, 0, 0); }
     if (v.duration) time.textContent = clock(v.duration);
   };
   const makeCard = (video, clone) => {
     const [w, hgt, pad] = video.size;
     const paper = h('span', { class: 'clip-paper' }), time = video.still ? video.categoryEn && h('span', { class: 'latin-label' }, video.categoryEn) : h('time');
-    const media = video.still ? h('canvas', { class: 'clip-media', width: 0 }) : h('video', { class: 'clip-media', loop: true, playsinline: true, preload: 'none', tabindex: -1 });
-    media.muted = true;
+    const media = !video.still && h('video', { class: 'clip-media', loop: true, playsinline: true, preload: 'none', tabindex: -1 });
+    if (media) media.muted = true;
     const el = h('button', { class: 'clip', type: 'button', 'data-cursor': cursor, vars: { '--w': w, '--h': hgt, '--pad': pad, '--frames': FRAMES, '--frame': FRAMES - 1 }, ...(clone ? { tabindex: -1, 'aria-hidden': 'true' } : { 'aria-label': label(video) }) },
       paper, media, h('span', { class: 'clip-title' }, video.title, time));
     const card = { el, video, paper, time, media, frame: FRAMES - 1, shown: -1 };
@@ -88,10 +86,9 @@ function startReel(reel, items, { cursor, label, open, picture, folded }) {
       cards.push(...copies);
     }
   };
-  const stop = card => { card.media.pause?.(); card.el.classList.remove('playing'); };
+  const stop = card => { if (card.video.still) return; card.media.pause(); card.el.classList.remove('playing'); };
   const play = card => {
     if (card.el.classList.contains('playing') || card.starting) return;
-    if (card.video.still) { if (card.media.width) card.el.classList.add('playing'); return; }
     if (!card.media.src) card.media.src = asset(card.video.src);
     card.starting = true;
     card.media.play().then(() => { if (card.active) card.el.classList.add('playing'); else card.media.pause(); }).catch(() => {}).finally(() => { card.starting = false; });
@@ -101,13 +98,15 @@ function startReel(reel, items, { cursor, label, open, picture, folded }) {
   build();
   addEventListener('resize', build);
 
-  // the paper is folded in the background from the start, so it is ready before anyone scrolls here
+  // a video's paper is folded in the background from the start, so it is ready before anyone scrolls here
   videos.forEach(async v => {
     const [width, height, pad] = v.size;
     try {
-      v.sprite = await crumpleInBackground(await picture(v, width, height), { ...folded, width, height, pad, frames: FRAMES, seed: v.i + 1 });
+      const image = await picture(v, width, height);
+      v.sprite = v.still ? URL.createObjectURL(await new Promise(done => image.toBlob(done)))
+        : await crumpleInBackground(image, { width, height, pad, frames: FRAMES, seed: v.i + 1 });
       await loadImage(v.sprite); // decode before swapping, so nothing flashes
-    } catch (error) { v.failed = true; console.warn('Crumple effect skipped for', v.title, error); }
+    } catch (error) { v.failed = true; console.warn('Card picture not prepared for', v.title, error); }
     cards.filter(c => c.video === v).forEach(dress);
   });
   new IntersectionObserver(([entry], io) => {
@@ -141,7 +140,8 @@ function startReel(reel, items, { cursor, label, open, picture, folded }) {
       const frame = Math.round(card.frame);
       if (frame !== card.shown) { card.el.style.setProperty('--frame', frame); card.shown = frame; }
       card.el.classList.toggle('on', card === active);
-      if (card.active && frame === 0 && (!REDUCED || card.video.still)) play(card); else if (card.el.classList.contains('playing')) stop(card);
+      if (card.video.still) continue;
+      if (card.active && frame === 0 && !REDUCED) play(card); else if (card.el.classList.contains('playing')) stop(card);
     }
   });
 }
