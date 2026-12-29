@@ -32,7 +32,7 @@ export function openDialog(el, { onClose, onKey, open = 500, shut = 380 } = {}) 
 
 export function openGallery(projects, project, image, nextLabel) {
   const number = h('b', { class: 'num-text' }), title = h('h3'), category = h('span', { class: 'latin-label' }), count = h('span', { class: 'gallery-count', 'aria-live': 'polite' });
-  const picture = h('img', { draggable: 'false' }), thumbs = h('div', { class: 'thumbs' });
+  const picture = h('img', { fetchpriority: 'high', draggable: 'false' }), thumbs = h('div', { class: 'thumbs' });
   const round = (id, label, props) => h('button', { class: 'round', type: 'button', 'aria-label': label, ...props }, icon(id));
   const frame = h('div', { class: 'gallery-frame' }, picture);
 
@@ -52,7 +52,7 @@ export function openGallery(projects, project, image, nextLabel) {
     const p = projects[project];
     enter(title.closest('.gallery-meta'), { opacity: 0, transform: 'translateY(16px)' }, { duration: 700 });
     number.textContent = two(project + 1); title.textContent = p.title; category.textContent = p.categoryEn || '';
-    thumbs.replaceChildren(...p.images.map((img, i) => h('button', { type: 'button', 'aria-label': `صورة ${i + 1}`, onclick: () => { const d = i > image ? 1 : -1; image = i; show(d); } }, h('img', { src: asset(img.src), alt: '' }))));
+    thumbs.replaceChildren(...p.images.map((img, i) => h('button', { type: 'button', 'aria-label': `صورة ${i + 1}`, onclick: () => { const d = i > image ? 1 : -1; image = i; show(d); } }, h('img', { fetchpriority: 'low', src: asset(img.src), alt: '' }))));
     [...thumbs.children].forEach((t, i) => matchCard(t, p.images[i].src));
   };
   const step = d => { const n = projects[project].images.length; if (n > 1) { image = (image + d + n) % n; show(d); } };

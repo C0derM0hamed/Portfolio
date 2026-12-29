@@ -24,7 +24,7 @@ export function startSphere({ projects: all, nextProject, minTiles = 15, viewLab
   const golden = Math.PI * (3 - Math.sqrt(5));
   const tiles = picks.map((pick, i) => {
     const y = (1 - (i + .5) / picks.length * 2) * .82, r = Math.sqrt(1 - y * y); // stay clear of the poles, which never move
-    const el = h('button', { class: 'tile', type: 'button', 'data-cursor': viewLabel, ...(pick.repeat ? { tabindex: -1, 'aria-hidden': 'true' } : { 'aria-label': `${projects[pick.project].title}، التصميم ${pick.image + 1}` }) }, h('img', { src: asset(pick.src), alt: '', loading: 'lazy', draggable: 'false' }));
+    const el = h('button', { class: 'tile', type: 'button', 'data-cursor': viewLabel, ...(pick.repeat ? { tabindex: -1, 'aria-hidden': 'true' } : { 'aria-label': `${projects[pick.project].title}، التصميم ${pick.image + 1}` }) }, h('img', { fetchpriority: 'low', src: asset(pick.src), alt: '', loading: 'lazy', draggable: 'false' }));
     const show = () => { label.textContent = `${projects[pick.project].title}، ${countLabel(projects[pick.project].images.length)}`; label.classList.add('on'); };
     const hide = () => label.classList.remove('on');
     el.addEventListener('pointerenter', show); el.addEventListener('pointerleave', hide);

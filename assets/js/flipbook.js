@@ -15,7 +15,7 @@ export function openBook(report) {
 
   const page = i => {
     if (!pages[i]) return h('div', { class: 'page' });
-    return h('div', { class: 'page' }, h('img', { 'data-src': asset(pages[i].src), alt: `${report.title}، صفحة ${i + 1}`, draggable: 'false' }));
+    return h('div', { class: 'page' }, h('img', { fetchpriority: 'high', 'data-src': asset(pages[i].src), alt: `${report.title}، صفحة ${i + 1}`, draggable: 'false' }));
   };
   // an odd last page stays open next to the one before it
   const last = () => single ? leaves.length - 1 : Math.floor(pages.length / 2);
