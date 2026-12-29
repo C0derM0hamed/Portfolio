@@ -10,9 +10,9 @@ export function startSphere({ projects: all, nextProject, minTiles = 15, viewLab
   const stage = $('.sphere');
   if (!stage) return;
   const projects = all.filter(p => p.images?.length);
-  const limit = innerWidth < 640 ? 16 : 26;
+  const roomy = innerWidth < 640 ? 16 : 26, limit = Math.max(roomy, projects.length);
 
-  // one image from each project per round, so every project shows up
+  // one image from each project per round: every project is on the sphere, however many there are
   const picks = [];
   const longest = Math.max(...projects.map(p => p.images.length));
   for (let image = 0; image < longest; image++) projects.forEach((p, project) => { if (p.images[image] && picks.length < limit) picks.push({ project, image, ...p.images[image] }); });
@@ -36,9 +36,10 @@ export function startSphere({ projects: all, nextProject, minTiles = 15, viewLab
   stage.append(label, ...tiles.map(t => t.el));
 
   let rx, ry, angle = 0, tilt = REST_TILT, spin = TURN, tiltSpeed = 0, calm = 1;
+  const crowd = (roomy / Math.max(roomy, picks.length)) ** .35; // many designs: smaller tiles, spread taller
   const measure = () => {
-    const w = stage.clientWidth, hgt = stage.clientHeight, width = clamp(Math.min(w, hgt) * .2, 74, 170);
-    rx = Math.min(w * .4, hgt * .78); ry = hgt * .34;
+    const w = stage.clientWidth, hgt = stage.clientHeight, width = clamp(Math.min(w, hgt) * .2, 74, 170) * Math.max(.6, crowd);
+    rx = Math.min(w * .4, hgt * .78); ry = hgt * (crowd < 1 ? .39 : .34);
     tiles.forEach(({ el, pick }) => { el.style.width = width + 'px'; el.style.height = width / clamp(+pick.ratio || .8, .4, 2.5) + 'px'; });
   };
   measure();

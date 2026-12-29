@@ -5,6 +5,7 @@ Static site, no build step, no runtime dependencies. Must work from a sub-path (
 - `index.html` + `assets/css/style.css` + `assets/js/main.js` – public site. Everything visible is rendered from `content/site.json`.
 - `assets/js/crumple.js` – paper crumple sprite generator.
 - `admin/` – dashboard. `admin/store.js` – persistence. `server.mjs` – local editing server.
+- `previews/` (PHP hosting only) – reduced copies of the pictures in `uploads/`, made on first request by `php/api.php`. `.htaccess` answers `uploads/x.webp` with them, so visitors never receive a full-size design. Safe to delete; they are made again.
 - `uploads/` – files uploaded from the dashboard. `assets/sample/` – placeholder artwork.
 
 ## content/site.json
@@ -12,7 +13,7 @@ The committed file is the schema by example. Asset paths are relative to the sit
 - `sections.*` booleans show/hide sections. `theme.*` are `#RRGGBB` colours.
 - Page background = gradient `theme.bgTop` → `bg` → `bgDeep`. `light.*` (optional booleans) puts a section on the light background, coloured by `theme.altBg/altText/altAccent`.
 - `order` (optional): section ids in page order; the hero is always first and the menu follows it.
-- `design`: `{arabicFont, displayFont, intro, cursor}` (fonts from the list in `render.js`). `work.minTiles`: designs repeat on the sphere up to this many tiles.
+- `design`: `{arabicFont, displayFont, intro, cursor}` (fonts from the list in `render.js`). `work.minTiles`: designs repeat on the sphere up to this many tiles; every project always has a tile.
 - `work.projects[]`: `{title, categoryEn, images:[{src, ratio}]}`; ratio = width/height.
 - `videos.items[]`: `{title, type, src, poster, ratio:"9:16"|"16:9"|"1:1"|"4:5"}`.
 - `clients.items[]`: `{text, role}`. `services.items[].icon` is 1–6.

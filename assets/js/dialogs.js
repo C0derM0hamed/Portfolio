@@ -74,7 +74,7 @@ export function openGallery(projects, project, image, nextLabel) {
 
 export function openPlayer(video, onClose) {
   const [w, tall] = String(video.ratio || '9:16').split(':').map(Number), ratio = w / tall || 9 / 16;
-  const media = h('video', { controls: true, autoplay: true, playsinline: true, src: asset(video.src), poster: asset(video.poster) || null, 'aria-label': video.title });
+  const media = h('video', { controls: true, controlslist: 'nodownload', autoplay: true, playsinline: true, src: asset(video.src), poster: asset(video.poster) || null, 'aria-label': video.title });
   media.style.cssText = ratio <= 1 ? `width:auto;height:min(84vh,${92 / ratio}vw)` : 'width:min(92vw,1280px);height:auto';
   const el = h('div', { class: 'player', role: 'dialog', 'aria-modal': 'true', 'aria-label': video.title }, media, h('button', { class: 'round', type: 'button', 'aria-label': 'إغلاق', 'data-close': true }, icon('i-close')));
   const close = openDialog(el, { onClose, open: 450, shut: 320 });

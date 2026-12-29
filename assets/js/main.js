@@ -10,6 +10,11 @@ import { openBook } from './flipbook.js';
 const PREVIEW = document.documentElement.classList.contains('is-preview') && parent !== window;
 history.scrollRestoration = 'manual';
 
+// Designs are not for taking: no save menu (right click, long press) and no dragging a picture out.
+// The server also sends visitors reduced copies only (php/api.php, "Public pictures").
+addEventListener('contextmenu', e => { if (!e.target.closest?.('input,textarea,a')) e.preventDefault(); });
+addEventListener('dragstart', e => { if (e.target.closest?.('img,video,button')) e.preventDefault(); });
+
 function build(saved) {
   const content = render(saved);
   startMotion(content.design);

@@ -19,6 +19,9 @@ const MAX_MESSAGES = 500;
 const NOTIFY_EMAIL = 'studio@adeeb.info'; // until one is saved in the dashboard; same as assets/js/defaults.js
 const MESSAGES_PER_HOUR = 6; // from one visitor
 
+const PREVIEW_SIDE = 900; // longest side of the copy visitors get of a design
+const REPORT_SIDE = 1200; // report pages hold small text
+
 define('ROOT', dirname(__DIR__));
 define('DATA', dirname(ROOT) . '/portfolio-data');
 
@@ -344,13 +347,65 @@ function save(): void
         // Files first, then the content that uses them, then the files nothing uses any more.
         foreach ($moves as $path => [, $whole]) {
             if (!rename($whole, ROOT . "/$path")) throw new RuntimeException("Cannot store $path");
+            @unlink(previewFile($path));
         }
         writeAtomic(DATA . '/site.previous.json', $current);
         writeAtomic(ROOT . '/' . CONTENT_PATH, $body);
-        foreach ($removals as $path) @unlink(ROOT . "/$path");
+        foreach ($removals as $path) { @unlink(ROOT . "/$path"); @unlink(previewFile($path)); }
     });
     foreach ($moves as [$dir]) dropStaged($dir);
     reply(['ok' => true, 'revision' => hash('sha256', $body), 'removed' => count($removals)]);
+}
+
+// --- Public pictures ---------------------------------------------------------
+// Visitors never get the full-size designs. .htaccess answers uploads/x.webp with
+// previews/x.webp, and sends the first request for each picture here to make that copy.
+
+/** Longest side allowed in public, or null for the site's own pictures (hero, about, brand, partners). */
+function publicSide(string $path): ?int
+{
+    $content = json_decode(readContent(), true);
+    foreach (['reports' => 'items', 'work' => 'projects', 'logos' => 'items'] as $section => $list) {
+        foreach ($content[$section][$list] ?? [] as $item) {
+            if (in_array($path, array_column($item['images'] ?? [], 'src'), true)) return $section === 'reports' ? REPORT_SIDE : PREVIEW_SIDE;
+        }
+    }
+    $used = false;
+    array_walk_recursive($content, function ($value) use ($path, &$used): void { $used = $used || $value === $path; });
+    return $used ? null : PREVIEW_SIDE;
+}
+
+function shrink(string $data, int $side): string
+{
+    $from = imagecreatefromstring($data);
+    $w = imagesx($from);
+    $h = imagesy($from);
+    $k = min(1, $side / max($w, $h));
+    $to = imagecreatetruecolor(max(1, (int) round($w * $k)), max(1, (int) round($h * $k)));
+    imagealphablending($to, false);
+    imagesavealpha($to, true);
+    imagecopyresampled($to, $from, 0, 0, 0, 0, imagesx($to), imagesy($to), $w, $h);
+    ob_start();
+    try { imagewebp($to, null, 76); } finally { $body = ob_get_clean(); }
+    if (!$body) throw new RuntimeException('Cannot shrink picture');
+    return $body;
+}
+
+function previewFile(string $path): string { return ROOT . '/previews/' . basename($path); }
+
+function sendPreview(string $path): void
+{
+    $path = uploadPath($path);
+    $data = @file_get_contents(ROOT . "/$path");
+    if ($data === false) throw new HttpError(404, 'not_found', 'No such picture.');
+    $side = publicSide($path);
+    if ($side) $data = shrink($data, $side);
+    if (!is_dir(ROOT . '/previews')) @mkdir(ROOT . '/previews', 0755);
+    writeAtomic(previewFile($path), $data);
+    header('Content-Type: ' . (new finfo(FILEINFO_MIME_TYPE))->buffer($data));
+    header('Cache-Control: public, max-age=86400');
+    header('X-Content-Type-Options: nosniff');
+    echo $data;
 }
 
 // --- Routing -----------------------------------------------------------------
@@ -358,6 +413,8 @@ function save(): void
 function handle(): void
 {
     $method = $_SERVER['REQUEST_METHOD'];
+    $asked = rawurldecode((string) parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH));
+    if (in_array($method, ['GET', 'HEAD'], true) && preg_match('~^/+uploads/~', $asked)) { sendPreview('uploads/' . basename($asked)); return; }
     $route = $method . ' ' . preg_replace('~^/api/~', '', (string) parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH));
     if ($method !== 'GET') {
         $origin = preg_replace('~^https?://~', '', $_SERVER['HTTP_ORIGIN'] ?? '');
