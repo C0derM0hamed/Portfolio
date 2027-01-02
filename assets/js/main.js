@@ -4,7 +4,7 @@ import { startMotion, playIntro } from './motion.js';
 import { startSphere } from './sphere.js';
 import { startVideos, startLogos } from './reel.js';
 import { startContact } from './contact.js';
-import { matchCard } from './logo-card.js';
+import { dressPartner } from './logo-card.js';
 import { openBook } from './flipbook.js';
 
 const PREVIEW = document.documentElement.classList.contains('is-preview') && parent !== window;
@@ -22,7 +22,7 @@ function build(saved) {
   startVideos(content.videos);
   startLogos(content.logos, content.work.viewLabel || 'عرض');
   startContact(content.contact, { preview: PREVIEW });
-  $$('.partner').forEach(el => matchCard(el, el.dataset.src));
+  $$('.partner').forEach(el => dressPartner(el, content.partners.logos[+el.dataset.logo], content.partners));
   $$('[data-report]').forEach(el => el.addEventListener('click', () => openBook(content.reports.items[+el.dataset.report])));
 }
 // Not scrollIntoView: inside the dashboard preview it would scroll the parent page too.

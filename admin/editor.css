@@ -815,6 +815,15 @@
   .media-actions-col { width: 100%; }
 }
 
+.proj-img-thumb { grid-template: 100% / 100%; } /* the whole picture, never cropped */
+
+/* Colour under one partner logo */
+.proj-img-bg { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--muted); }
+.proj-img-bg .color-controls { gap: 4px; }
+.proj-img-bg .color-picker { width: 32px; height: 32px; }
+.proj-img-bg .input { padding-inline: 6px; }
+.proj-img-bg .icon-btn { width: 26px; height: 26px; flex: none; }
+
 /* Contact box messages */
 .message.is-new { border-inline-start: 4px solid var(--primary); }
 .message h3 { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }

@@ -28,7 +28,7 @@ const DEFAULTS = {
   design: { customFonts: [] },
   logos: { title: 'LOGOS', pill: 'أعمال الشعارات', hint: 'اضغط على أي شعار لعرض الهوية كاملة', nextProject: 'الشعار التالي', items: [] },
   reports: { title: 'REPORTS', pill: 'تصاميم التقارير', hint: 'اضغط على أي تقرير وتصفّحه مثل الدفتر', openLabel: 'تصفّح', items: [] },
-  partners: { title: 'PARTNERS', pill: 'شركاء النجاح', logos: [] },
+  partners: { title: 'PARTNERS', pill: 'شركاء النجاح', paleBg: '', colorBg: '', logos: [] },
   contact: {
     whatsapp: '', whatsappText: '', notifyEmail: 'studio@adeeb.info', // same fallback as php/api.php
     form: {

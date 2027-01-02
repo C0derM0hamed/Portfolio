@@ -501,12 +501,14 @@ export const SECTIONS = [
   {
     id: 'partners',
     title: 'شركاء النجاح',
-    description: 'شعارات الجهات التي عملت معها، تتحرك في سطرين متعاكسين. يظهر القسم بعد إضافة أول شعار.',
+    description: 'شعارات الجهات التي عملت معها، تتحرك في سطرين متعاكسين. الصورة التي لها خلفية تظهر كما رفعتها تمامًا، والشعار الشفاف تختار لون خلفيته من هنا.',
     previewSectionId: 'partners',
     fields: [
       { key: 'partners.title', label: 'العنوان بالإنجليزية', type: 'text', dir: 'ltr', half: true },
       { key: 'partners.pill', label: 'الشارة التعريفية', type: 'text', half: true },
-      { key: 'partners.logos', label: 'شعارات الشركاء (يمكنك اختيار كل الشعارات مرة واحدة)', type: 'images', slug: 'partner' },
+      { key: 'partners.paleBg', label: 'خلفية الشعارات البيضاء الشفافة', type: 'color-optional', half: true, hint: 'لون واحد خلف كل الشعارات البيضاء. بدون اختيار يوضع لون الموقع الداكن حتى لا يختفي الأبيض على الفاتح.' },
+      { key: 'partners.colorBg', label: 'خلفية الشعارات الملونة الشفافة', type: 'color-optional', half: true, hint: 'اتركها فارغة ليظهر الشعار على خلفية القسم مباشرة.' },
+      { key: 'partners.logos', label: 'شعارات الشركاء (يمكنك اختيار كل الشعارات مرة واحدة)', type: 'images', slug: 'partner', background: true },
     ],
   },
   {
@@ -625,7 +627,7 @@ const OPTIONAL_FIELDS = [
   ['work.viewLabel', 'string'], ['work.countOne', 'string'], ['work.countTwo', 'string'], ['work.countFew', 'string'], ['work.countMany', 'string'], ['work.minTiles', 'number'], ['videos.playLabel', 'string'],
   ['nav.logos', 'string'], ['nav.reports', 'string'], ['sections.logos', 'boolean'], ['sections.reports', 'boolean'], ['sections.partners', 'boolean'],
   ['logos.title', 'string'], ['logos.pill', 'string'], ['logos.nextProject', 'string'], ['logos.hint', 'string'], ['contact.notifyEmail', 'string'], ['reports.title', 'string'], ['reports.pill', 'string'], ['reports.hint', 'string'], ['reports.openLabel', 'string'],
-  ['partners.title', 'string'], ['partners.pill', 'string'], ['contact.whatsapp', 'string'], ['contact.whatsappText', 'string'], ['contact.form.show', 'boolean'],
+  ['partners.title', 'string'], ['partners.pill', 'string'], ['partners.paleBg', 'string'], ['partners.colorBg', 'string'], ['contact.whatsapp', 'string'], ['contact.whatsappText', 'string'], ['contact.form.show', 'boolean'],
   ...['title', 'name', 'reply', 'message', 'button', 'sent'].map((k) => [`contact.form.${k}`, 'string']),
 ];
 

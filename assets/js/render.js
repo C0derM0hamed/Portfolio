@@ -175,7 +175,7 @@ const partners = ({ partners: c }) => {
   const rows = split ? [all.slice(0, half), all.slice(half)] : [all, [...all.slice(half), ...all.slice(0, half)]];
   return section('partners', heading(c.title, c.pill, .86, 170), rows.map((row, n) =>
     h('div', { class: 'partner-row', 'data-reveal': 'fade', 'aria-hidden': n && !split ? 'true' : null }, h('div', { class: 'track', 'data-loop': n ? -40 : 40, 'data-calm': true },
-      row.map(logo => h('div', { class: 'partner', 'data-src': logo.src }, h('img', { src: asset(logo.src), alt: `شريك نجاح ${logo.i + 1}`, draggable: 'false' })))))));
+      row.map(logo => h('div', { class: 'partner', 'data-logo': logo.i, vars: { '--r': logo.ratio || 1.6 } }, h('img', { src: asset(logo.src), alt: `شريك نجاح ${logo.i + 1}`, draggable: 'false' })))))));
 };
 
 function contactForm({ form: c }) {

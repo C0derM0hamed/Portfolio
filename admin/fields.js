@@ -483,7 +483,7 @@ function renderImageControl({ value, slug, label, hint, onChange, onRemove, ctx,
   );
 }
 
-function renderProjectImagesField(images, { slug = 'project', label, sorted }, getTargetArray, ctx) {
+function renderProjectImagesField(images, { slug = 'project', label, sorted, background }, getTargetArray, ctx) {
   const fileId = uid('projimgs');
   const urlId = uid('projurl');
   const multiInput = h('input', {
@@ -612,6 +612,11 @@ function renderProjectImagesField(images, { slug = 'project', label, sorted }, g
           },
         });
 
+        const thumb = h('div', { class: 'proj-img-thumb is-checkered' },
+          h('img', { src: resolveAdminAsset(img.src, ctx.getPreviewAssets()), alt: `صورة ${idx + 1}`, loading: 'lazy' })
+        );
+        if (background) thumb.style.background = normalizeHex(img.bg) || '';
+
         const card = h('div', { class: 'proj-img-card', draggable: 'true' },
           h('div', { class: 'proj-img-head' },
             h('span', {
@@ -657,9 +662,7 @@ function renderProjectImagesField(images, { slug = 'project', label, sorted }, g
               }, svgIcon('i-trash'))
             )
           ),
-          h('div', { class: 'proj-img-thumb is-checkered' },
-            h('img', { src: resolveAdminAsset(img.src, ctx.getPreviewAssets()), alt: `صورة ${idx + 1}`, loading: 'lazy' })
-          ),
+          thumb,
           h('div', { class: 'proj-img-meta' },
             h('label', { class: 'btn btn-ghost btn-xs', for: replaceId, tabindex: '0', onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); replaceInput.click(); } } }, 'استبدال'),
             replaceInput,
@@ -667,6 +670,21 @@ function renderProjectImagesField(images, { slug = 'project', label, sorted }, g
               h('span', {}, 'النسبة:'),
               ratioInput
             )
+          ),
+          background && h('div', { class: 'proj-img-bg' },
+            h('span', {}, 'لون الخلفية (للشفاف)'),
+            colorOptional({
+              value: img.bg,
+              label: `لون خلفية الشعار ${idx + 1}`,
+              coalesceKey: `${groupKey}.bg.${idx}`,
+              onUpdate: (color, opts) => {
+                thumb.style.background = color;
+                ctx.commitChange((draft) => {
+                  const logo = getTargetArray(draft)[idx];
+                  if (logo) logo.bg = color;
+                }, opts);
+              },
+            })
           )
         );
 
@@ -1007,8 +1025,34 @@ function renderVideoSourceField({ item, itemIndex, ctx }) {
 // Generic field & array renderer
 // ---------------------------------------------------------------------------
 
+/** A colour that may be left out: picker, hex code and a button that empties it. `onUpdate('')` means no colour. */
+function colorOptional({ value, label, onUpdate, coalesceKey, id = uid('copt') }) {
+  const now = normalizeHex(value) || '';
+  const picker = h('input', { type: 'color', class: 'color-picker', value: now || '#FFFFFF', 'aria-label': `منتقي ${label}` });
+  const hex = h('input', { id, type: 'text', class: 'input mono ltr', dir: 'ltr', value: now, maxlength: 7, spellcheck: 'false', placeholder: 'بدون', 'aria-label': `كود ${label}` });
+  const none = h('button', { type: 'button', class: 'icon-btn', 'aria-label': `بدون ${label}`, title: 'بدون لون', hidden: !now }, svgIcon('i-trash'));
+  const set = (color) => {
+    none.hidden = !color;
+    hex.classList.remove('is-invalid');
+    onUpdate(color, { coalesceKey });
+  };
+  picker.addEventListener('input', () => { hex.value = picker.value.toUpperCase(); set(hex.value); });
+  hex.addEventListener('input', () => {
+    const color = normalizeHex(hex.value);
+    if (!color && hex.value.trim()) { hex.classList.add('is-invalid'); return; }
+    if (color) picker.value = color;
+    set(color || '');
+  });
+  none.addEventListener('click', () => { hex.value = ''; set(''); });
+  return h('div', { class: 'color-controls' }, picker, hex, none);
+}
+
 function renderPrimitiveField(field, value, onUpdate, ctx) {
   const id = uid('inp');
+
+  if (field.type === 'color-optional') {
+    return makeFieldWrap(field.label, colorOptional({ value, label: field.label, onUpdate, coalesceKey: field.coalesceKey || id, id }), { id, hint: field.hint });
+  }
 
   if (field.type === 'textarea') {
     const el = h('textarea', {
